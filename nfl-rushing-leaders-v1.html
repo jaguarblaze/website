@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFL Rushing Leaders</title>
+<style>
+/* Layout: one column. Controls, legend, chart, then the window's season table. */
+:root{
+  --bg:#f6f5f1; --surface:#ffffff; --ink:#1c1b19; --ink2:#5a5852; --muted:#8a877f;
+  --line:#e1dfd7; --accent:#1f4e8c; --gray:#a9a79f; --tint:#efede6;
+  --font-body:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141413; --surface:#1d1d1b; --ink:#efeee9; --ink2:#c3c2b7; --muted:#898781;
+    --line:#2c2c2a; --accent:#7fb0ee; --gray:#6f6e68; --tint:#262624; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141413; --surface:#1d1d1b; --ink:#efeee9; --ink2:#c3c2b7; --muted:#898781;
+  --line:#2c2c2a; --accent:#7fb0ee; --gray:#6f6e68; --tint:#262624; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+h1{font-family:var(--font-display);font-weight:600;font-size:34px;line-height:1.05;letter-spacing:.01em;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--ink2);margin:0 0 18px;font-size:15px;max-width:62ch}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+.controls{display:flex;align-items:center;gap:12px;margin:0 0 10px}
+button,select,input{font:inherit;color:var(--ink)}
+.btn{min-width:72px;height:38px;border:1px solid var(--line);background:var(--tint);border-radius:8px;cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--muted)}
+.btn:focus-visible,select:focus-visible,input:focus-visible,.lg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{flex:1;accent-color:var(--accent);min-width:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 8px}
+#rng{font-family:var(--font-display);font-weight:600;font-size:30px;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+select{height:36px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:0 8px;font-size:14px;max-width:230px}
+#leg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;margin:0 0 4px;min-height:34px}
+.lg{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:4px 8px;text-align:left;font-size:13px;border:1px solid transparent;background:transparent;color:var(--ink2);border-radius:6px;cursor:pointer}
+.lg:hover{background:var(--tint)}
+.lg[aria-pressed="true"]{border-color:var(--muted);background:var(--tint);color:var(--ink);font-weight:600}
+.lg svg{flex:none}
+.lg .st{color:var(--muted);font-weight:400}
+#note{font-size:12.5px;color:var(--muted);margin:0 0 8px}
+.chartbox{position:relative;width:100%;height:340px}
+h2{font-family:var(--font-display);font-weight:600;font-size:22px;margin:26px 0 8px;letter-spacing:.01em}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--ink2);background:var(--tint);position:sticky;top:0}
+tr:last-child td{border-bottom:0}
+td.y{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pl{display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
+.pl span:first-child{min-width:0}
+.pl.on{font-weight:600;color:var(--accent)}
+.src{color:var(--muted);font-size:12.5px;margin:14px 0 0;max-width:68ch}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>NFL Rushing Leaders</h1>
+  <p class="sub">The five leading rushers of every season from 1957 to 2025, viewed through a movable 10-year window.</p>
+
+  <div class="panel">
+    <div class="controls">
+      <button class="btn" id="play" type="button" aria-label="Play or pause the window">Play</button>
+      <input type="range" id="s" min="1957" max="2016" step="1" value="1983" aria-label="First year of the window">
+    </div>
+    <div class="row">
+      <span id="rng"></span>
+      <select id="mode" aria-label="What to show">
+        <option value="all">Every year's top 5</option>
+        <option value="peak">Window top 5, by best season</option>
+        <option value="total">Window top 5, by total yards</option>
+      </select>
+    </div>
+    <div id="leg"></div>
+    <div id="note"></div>
+    <div class="chartbox">
+      <canvas id="c" role="img" aria-label="Line chart of rushing yards by season for the leading rushers in the selected 10-year window. The table below lists the same seasons.">Rushing yards by season. See the table below the chart for the same data.</canvas>
+    </div>
+  </div>
+
+  <h2>Seasons in this window</h2>
+  <div class="tw">
+    <table>
+      <thead><tr><th scope="col">Year</th><th scope="col">Top 5 rushers (yards)</th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+  </div>
+
+  <p class="src">Regular-season rushing yards. 1957 to 1998 from StatsCrew; 1999 to 2025 from nflverse, running backs only, with Jamal Lewis's 2003 total set to 2,066 to match Pro Football Reference. 1960 to 1969 covers the NFL only, not the AFL. Dickerson's 1987 total combines his Rams and Colts games. The one-off backs shown in gray and the totals mode count only seasons when a back finished in the top 5.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const raw=`1957|Jim Brown 942;Rick Casares 700;Don Bosseler 673;John Johnson 621;Tommy Wilson 616
+1958|Jim Brown 1527;Alan Ameche 791;Joe Perry 758;Tom Tracy 714;Jon Arnett 683
+1959|Jim Brown 1329;J.D. Smith 1036;Ollie Matson 863;Tom Tracy 794;Bobby Mitchell 743
+1960|Jim Brown 1257;Jim Taylor 1101;John Crow 1071;Nick Pietrosante 872;J.D. Smith 780
+1961|Jim Brown 1408;Jim Taylor 1307;Alex Webster 928;Nick Pietrosante 841;J.D. Smith 823
+1962|Jim Taylor 1474;John Johnson 1141;Dick Bass 1033;Jim Brown 996;Don Perkins 945
+1963|Jim Brown 1863;Jim Taylor 1018;Timmy Brown 841;John Johnson 773;Tommy Mason 763
+1964|Jim Brown 1446;Jim Taylor 1169;John Johnson 1048;Bill Brown 866;Don Perkins 768
+1965|Jim Brown 1544;Gale Sayers 867;Timmy Brown 861;Ken Willard 778;Jim Taylor 734
+1966|Gale Sayers 1231;Leroy Kelly 1141;Dick Bass 1090;Bill Brown 829;Ken Willard 763
+1967|Leroy Kelly 1205;Dave Osborn 972;Gale Sayers 880;Johnny Roland 876;Mel Farr 860
+1968|Leroy Kelly 1239;Ken Willard 967;Tom Woodeshick 947;Dick Hoak 858;Gale Sayers 856
+1969|Gale Sayers 1032;Calvin Hill 942;Tom Matte 909;Larry Brown 888;Tom Woodeshick 831
+1970|Larry Brown 1125;Ron Johnson 1027;MacArthur Lane 977;Floyd Little 901;Larry Csonka 874
+1971|Floyd Little 1133;John Brockington 1105;Larry Csonka 1051;Steve Owens 1035;Willie Ellison 1000
+1972|O.J. Simpson 1251;Larry Brown 1216;Ron Johnson 1182;Larry Csonka 1117;Marv Hubbard 1100
+1973|O.J. Simpson 2003;John Brockington 1144;Calvin Hill 1142;Lawrence McCutcheon 1097;Larry Csonka 1003
+1974|Otis Armstrong 1407;Don Woods 1162;O.J. Simpson 1125;Lawrence McCutcheon 1109;Franco Harris 1006
+1975|O.J. Simpson 1817;Franco Harris 1246;Lydell Mitchell 1193;Jim Otis 1076;Chuck Foreman 1070
+1976|O.J. Simpson 1503;Walter Payton 1390;Delvin Williams 1203;Lydell Mitchell 1200;Lawrence McCutcheon 1168
+1977|Walter Payton 1852;Mark van Eeghen 1273;Lawrence McCutcheon 1238;Franco Harris 1162;Lydell Mitchell 1159
+1978|Earl Campbell 1450;Walter Payton 1395;Tony Dorsett 1325;Delvin Williams 1258;Wilbert Montgomery 1220
+1979|Earl Campbell 1697;Walter Payton 1610;Ottis Anderson 1605;Wilbert Montgomery 1512;Mike Pruitt 1294
+1980|Earl Campbell 1934;Walter Payton 1460;Ottis Anderson 1352;William Andrews 1308;Billy Sims 1303
+1981|George Rogers 1674;Tony Dorsett 1646;Billy Sims 1437;Wilbert Montgomery 1402;Ottis Anderson 1376
+1982|Freeman McNeil 786;Tony Dorsett 745;Andra Franklin 701;Marcus Allen 697;Billy Sims 639
+1983|Eric Dickerson 1808;William Andrews 1567;Curt Warner 1449;Walter Payton 1421;John Riggins 1347
+1984|Eric Dickerson 2105;Walter Payton 1684;James Wilder 1544;Gerald Riggs 1486;Wendell Tyler 1262
+1985|Marcus Allen 1759;Gerald Riggs 1719;Walter Payton 1551;Joe Morris 1336;Freeman McNeil 1331
+1986|Eric Dickerson 1821;Joe Morris 1516;Curt Warner 1481;Rueben Mayes 1353;Walter Payton 1333
+1987|Charles White 1374;Eric Dickerson 1288;Curt Warner 985;Mike Rozier 957;Rueben Mayes 917
+1988|Eric Dickerson 1659;Herschel Walker 1514;Roger Craig 1502;Greg Bell 1212;John Stephens 1168
+1989|Christian Okoye 1480;Barry Sanders 1470;Eric Dickerson 1311;Neal Anderson 1275;Dalton Hilliard 1262
+1990|Barry Sanders 1304;Thurman Thomas 1297;Marion Butts 1225;Earnest Byner 1219;Bobby Humphrey 1202
+1991|Emmitt Smith 1563;Barry Sanders 1548;Thurman Thomas 1407;Rodney Hampton 1059;Earnest Byner 1048
+1992|Emmitt Smith 1713;Barry Foster 1690;Thurman Thomas 1487;Barry Sanders 1352;Lorenzo White 1226
+1993|Emmitt Smith 1486;Jerome Bettis 1429;Thurman Thomas 1315;Erric Pegram 1185;Barry Sanders 1115
+1994|Barry Sanders 1883;Chris Warren 1545;Emmitt Smith 1484;Natrone Means 1350;Marshall Faulk 1282
+1995|Emmitt Smith 1773;Barry Sanders 1500;Curtis Martin 1487;Chris Warren 1346;Terry Allen 1309
+1996|Barry Sanders 1553;Terrell Davis 1538;Jerome Bettis 1431;Ricky Watters 1411;Eddie George 1368
+1997|Barry Sanders 2053;Terrell Davis 1750;Jerome Bettis 1665;Dorsey Levens 1435;Eddie George 1399
+1998|Terrell Davis 2008;Jamal Anderson 1846;Garrison Hearst 1570;Barry Sanders 1491;Emmitt Smith 1332
+1999|Edgerrin James 1553;Curtis Martin 1464;Stephen Davis 1405;Emmitt Smith 1397;Marshall Faulk 1327
+2000|Edgerrin James 1709;Robert Smith 1521;Eddie George 1509;Mike Anderson 1500;Corey Dillon 1435
+2001|Priest Holmes 1555;Curtis Martin 1513;Stephen Davis 1432;Ahman Green 1387;Marshall Faulk 1382
+2002|Ricky Williams 1853;LaDainian Tomlinson 1683;Priest Holmes 1615;Clinton Portis 1508;Travis Henry 1438
+2003|Jamal Lewis 2066;Ahman Green 1883;LaDainian Tomlinson 1645;Deuce McAllister 1641;Clinton Portis 1591
+2004|Curtis Martin 1697;Shaun Alexander 1688;Corey Dillon 1635;Edgerrin James 1548;Tiki Barber 1518
+2005|Shaun Alexander 1880;Tiki Barber 1860;Larry Johnson 1750;Clinton Portis 1516;Edgerrin James 1506
+2006|LaDainian Tomlinson 1815;Larry Johnson 1789;Frank Gore 1695;Tiki Barber 1662;Steven Jackson 1528
+2007|LaDainian Tomlinson 1474;Adrian Peterson 1341;Brian Westbrook 1333;Willie Parker 1316;Jamal Lewis 1303
+2008|Adrian Peterson 1757;Michael Turner 1699;DeAngelo Williams 1518;Clinton Portis 1487;Thomas Jones 1312
+2009|Chris Johnson 2006;Steven Jackson 1424;Thomas Jones 1402;Maurice Jones-Drew 1391;Adrian Peterson 1389
+2010|Arian Foster 1614;Jamaal Charles 1467;Michael Turner 1371;Chris Johnson 1364;Maurice Jones-Drew 1324
+2011|Maurice Jones-Drew 1606;Ray Rice 1364;Michael Turner 1340;LeSean McCoy 1309;Arian Foster 1224
+2012|Adrian Peterson 2097;Alfred Morris 1613;Marshawn Lynch 1590;Jamaal Charles 1509;Doug Martin 1454
+2013|LeSean McCoy 1607;Matt Forte 1339;Jamaal Charles 1287;Alfred Morris 1275;Adrian Peterson 1266
+2014|DeMarco Murray 1845;Le'Veon Bell 1361;LeSean McCoy 1319;Marshawn Lynch 1306;Justin Forsett 1266
+2015|Adrian Peterson 1485;Doug Martin 1402;Todd Gurley 1106;Darren McFadden 1089;Chris Ivory 1070
+2016|Ezekiel Elliott 1631;Jordan Howard 1313;DeMarco Murray 1287;Jay Ajayi 1272;Le'Veon Bell 1268
+2017|Kareem Hunt 1327;Todd Gurley 1305;Le'Veon Bell 1291;LeSean McCoy 1138;Mark Ingram 1124
+2018|Ezekiel Elliott 1434;Saquon Barkley 1307;Todd Gurley 1251;Joe Mixon 1168;Chris Carson 1151
+2019|Derrick Henry 1540;Nick Chubb 1494;Christian McCaffrey 1387;Ezekiel Elliott 1357;Chris Carson 1230
+2020|Derrick Henry 2027;Dalvin Cook 1557;Jonathan Taylor 1169;Aaron Jones 1104;David Montgomery 1070
+2021|Jonathan Taylor 1811;Nick Chubb 1259;Joe Mixon 1205;Najee Harris 1200;Dalvin Cook 1159
+2022|Josh Jacobs 1653;Derrick Henry 1538;Nick Chubb 1525;Saquon Barkley 1312;Miles Sanders 1269
+2023|Christian McCaffrey 1459;Derrick Henry 1167;Kyren Williams 1144;James Cook 1122;D'Andre Swift 1049
+2024|Saquon Barkley 2005;Derrick Henry 1921;Bijan Robinson 1456;Jonathan Taylor 1431;Jahmyr Gibbs 1412
+2025|James Cook 1621;Derrick Henry 1595;Jonathan Taylor 1585;Bijan Robinson 1478;De'Von Achane 1350`;
+
+const P={}, BY={};
+raw.split('\n').forEach(l=>{
+  const [y,r]=l.split('|');
+  BY[+y]=r.split(';').map(x=>{const i=x.lastIndexOf(' ');return [x.slice(0,i),+x.slice(i+1)];});
+  BY[+y].forEach(([n,v])=>{(P[n]=P[n]||{})[+y]=v;});
+});
+
+const COLS={
+  light:['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#008300','#6250d6','#e34948'],
+  dark:['#3987e5','#d95926','#199e70','#c98500','#d55181','#0ca30c','#9085e9','#e66767']
+};
+const DASH=[[],[6,3],[],[6,3],[],[6,3],[],[6,3]];
+const SHAPE=['circle','rect','triangle','rectRot','circle','rect','triangle','rectRot'];
+
+function isDark(){
+  const t=document.documentElement.getAttribute('data-theme');
+  if(t) return t==='dark';
+  return matchMedia('(prefers-color-scheme: dark)').matches;
+}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+
+const slotOf={};
+let sel=null, hi=[], shown=[];
+const leg=document.getElementById('leg'), note=document.getElementById('note');
+const s=document.getElementById('s'), modeEl=document.getElementById('mode');
+
+const chart=new Chart(document.getElementById('c'),{
+  type:'line',
+  data:{datasets:[]},
+  options:{
+    responsive:true, maintainAspectRatio:false, animation:false,
+    interaction:{mode:'nearest',intersect:true},
+    plugins:{
+      legend:{display:false},
+      tooltip:{callbacks:{
+        title:i=>i[0].parsed.x+' season',
+        label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString()+' yds'
+      }}
+    },
+    scales:{
+      x:{type:'linear',min:1983,max:1992,ticks:{stepSize:1,autoSkip:false,maxRotation:0,font:{size:11},callback:v=>v},grid:{display:false}},
+      y:{min:0,max:2200,ticks:{stepSize:500,callback:v=>v.toLocaleString()},border:{display:false},title:{display:true,text:'Rushing yards in season'}}
+    }
+  }
+});
+
+function fade(c){return c+'40';}
+
+function paint(){
+  const dark=isDark(), cols=COLS[dark?'dark':'light'];
+  const tick=css('--muted'), grid=css('--line'), gray=css('--gray');
+  const a=+s.value, b=a+9, mode=modeEl.value;
+  const sc=chart.options.scales;
+  sc.x.ticks.color=tick; sc.y.ticks.color=tick; sc.y.title.color=tick;
+  sc.x.border={color:grid}; sc.y.grid={color:grid};
+  const hiSet=new Set(hi.map(r=>r.n));
+  if(sel && !shown.some(r=>r.n===sel)) sel=null;
+  chart.data.datasets=shown.map(r=>{
+    const data=[];
+    for(let y=a;y<=b;y++) data.push({x:y,y:P[r.n][y]===undefined?null:P[r.n][y]});
+    const isHi=hiSet.has(r.n), isSel=sel===r.n, dim=sel&&!isSel;
+    let base=gray,w=1,pr=3,ps='circle',dash=[];
+    if(isHi){const i=slotOf[r.n];base=cols[i];w=2;pr=4;ps=SHAPE[i];dash=DASH[i];}
+    if(isSel){w=5;pr=7;}
+    const c=dim?fade(base):base;
+    return {label:r.n,data,borderColor:c,backgroundColor:c,borderWidth:w,borderDash:dash,pointStyle:ps,pointRadius:pr,pointHoverRadius:pr+3,spanGaps:false,tension:0,order:isSel?-1:(isHi?0:1)};
+  });
+  chart.update('none');
+  leg.innerHTML=hi.map((r,k)=>{
+    const i=slotOf[r.n], on=sel===r.n;
+    const stat=mode==='all'?r.k+' top-5 seasons':mode==='peak'?'best '+r.peak.toLocaleString():r.total.toLocaleString()+' yds';
+    return '<button type="button" class="lg" data-n="'+r.n.replace(/"/g,'&quot;')+'" aria-pressed="'+on+'">'
+      +'<svg width="18" height="8" aria-hidden="true"><line x1="0" y1="4" x2="18" y2="4" stroke="'+cols[i]+'" stroke-width="'+(on?5:2)+'" stroke-dasharray="'+DASH[i].join(' ')+'"/></svg>'
+      +'<span>'+(mode==='all'?'':(k+1)+'. ')+r.n+' <span class="st">('+stat+')</span></span></button>';
+  }).join('');
+  renderTable();
+}
+
+function renderTable(){
+  const a=+s.value, b=a+9;
+  let h='';
+  for(let y=a;y<=b;y++){
+    h+='<tr><td class="y">'+y+'</td><td>'+BY[y].map(([n,v])=>'<div class="pl'+(sel===n?' on':'')+'"><span>'+n+'</span><span>'+v.toLocaleString()+'</span></div>').join('')+'</td></tr>';
+  }
+  document.getElementById('tb').innerHTML=h;
+}
+
+function upd(){
+  const a=+s.value, b=a+9, mode=modeEl.value;
+  const list=Object.keys(P).map(n=>{
+    const ys=Object.keys(P[n]).map(Number).filter(y=>y>=a&&y<=b);
+    if(!ys.length) return null;
+    const v=ys.map(y=>P[n][y]);
+    return {n,k:ys.length,peak:Math.max(...v),total:v.reduce((p,q)=>p+q,0)};
+  }).filter(Boolean);
+  if(mode==='all'){
+    shown=list;
+    hi=list.filter(r=>r.k>=2).sort((p,q)=>q.k-p.k||q.peak-p.peak).slice(0,8);
+  }else{
+    shown=list.sort((p,q)=>q[mode]-p[mode]||q.peak-p.peak).slice(0,5);
+    hi=shown;
+  }
+  const hiSet=new Set(hi.map(r=>r.n));
+  Object.keys(slotOf).forEach(n=>{if(!hiSet.has(n)) delete slotOf[n];});
+  const used=new Set(Object.values(slotOf));
+  hi.forEach(r=>{if(slotOf[r.n]===undefined){let k=0;while(used.has(k))k++;slotOf[r.n]=k;used.add(k);}});
+  chart.options.scales.x.min=a; chart.options.scales.x.max=b;
+  document.getElementById('rng').textContent=a+' to '+b;
+  note.textContent=mode==='all'
+    ? 'Select a name to make that back bold. Gray points made the top 5 only once in this window; hover or tap a point for the name.'
+    : 'Select a name to make that back bold.';
+  paint();
+}
+
+leg.addEventListener('click',e=>{
+  const bt=e.target.closest('button'); if(!bt) return;
+  const n=bt.dataset.n; sel=(sel===n)?null:n; paint();
+});
+s.addEventListener('input',upd);
+modeEl.addEventListener('change',upd);
+
+let timer=null;
+const pb=document.getElementById('play');
+pb.addEventListener('click',()=>{
+  if(timer){clearInterval(timer);timer=null;pb.textContent='Play';return;}
+  if(+s.value>=+s.max) s.value=s.min;
+  pb.textContent='Pause';
+  timer=setInterval(()=>{
+    if(+s.value>=+s.max){clearInterval(timer);timer=null;pb.textContent='Play';return;}
+    s.value=+s.value+1; upd();
+  },700);
+});
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paint);
+new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+upd();
+</script>
+</body>
+</html>
