@@ -118,8 +118,55 @@
 
     footer { border-top: 1px solid var(--border); padding: 1.5rem 0; font-size: .875rem; color: var(--muted); }
 
+    /* Share button + dialog */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .5rem;
+      padding: .6rem 1.1rem;
+      font: inherit;
+      font-size: .95rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: .6rem;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .btn:hover { border-color: var(--accent); box-shadow: var(--shadow-hover); }
+    .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .btn svg { width: 1.1em; height: 1.1em; flex: none; }
+    .btn-primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+    @media (prefers-color-scheme: dark) { .btn-primary { color: #0b1220; } }
+    .share-btn { margin-top: 1.5rem; }
+
+    dialog.share {
+      width: min(22rem, calc(100vw - 2.5rem));
+      padding: 1.5rem;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      box-shadow: 0 12px 40px rgba(0,0,0,.25);
+      text-align: center;
+    }
+    dialog.share::backdrop { background: rgba(10,14,20,.55); }
+    dialog.share h2 { margin: 0 0 .25rem; font-size: 1.2rem; letter-spacing: -.01em; }
+    dialog.share p { margin: 0 0 1rem; color: var(--muted); font-size: .92rem; }
+    .qr { width: 13rem; max-width: 100%; margin: 0 auto 1rem; padding: .25rem; background: #fff; border-radius: .5rem; }
+    .qr svg { display: block; width: 100%; height: auto; }
+    .share-actions { display: grid; gap: .6rem; }
+    .share-actions .btn { width: 100%; }
+    .share-url { margin: 1rem 0 0; font-size: .8rem; color: var(--muted); word-break: break-all; }
+    .share-status { min-height: 1.2em; margin: .5rem 0 0; font-size: .85rem; color: var(--accent); }
+    [hidden] { display: none !important; }
+
     @media (prefers-reduced-motion: reduce) {
-      .card, .open span { transition: none; }
+      .card, .open span, .btn { transition: none; }
       .card:hover { transform: none; }
     }
   </style>
@@ -129,6 +176,10 @@
     <div class="wrap">
       <h1>Calcbuddy.info</h1>
       <p class="tagline">Small, fast, free utilities that run right in your browser. No sign-up, no installs.</p>
+      <button type="button" class="btn share-btn" id="share-open" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+        Share with a friend
+      </button>
     </div>
   </header>
 
@@ -184,5 +235,83 @@
   <footer>
     <div class="wrap">&copy; 2026 Calcbuddy.info. Provided as-is, for general information only. Designed by Jared.</div>
   </footer>
+
+  <dialog class="share" id="share-dialog" aria-labelledby="share-title">
+    <h2 id="share-title">Share with a friend</h2>
+    <p>Have them scan this with their phone camera, or send them the link.</p>
+    <div class="qr" id="share-qr" role="img" aria-label="QR code linking to this site"></div>
+    <div class="share-actions">
+      <a class="btn btn-primary" id="share-sms" href="#" hidden>Text a link to a friend</a>
+      <button type="button" class="btn" id="share-copy">Copy link</button>
+      <button type="button" class="btn" id="share-close">Close</button>
+    </div>
+    <p class="share-url" id="share-url"></p>
+    <p class="share-status" id="share-status" role="status" aria-live="polite"></p>
+  </dialog>
+
+  <!-- QR code generator, bundled locally (MIT, Kazuhiko Arase) -->
+  <script src="qrcode-generator-v1.js"></script>
+  <script>
+    (function () {
+      var dialog = document.getElementById('share-dialog');
+      var openBtn = document.getElementById('share-open');
+      if (!dialog || !openBtn || typeof dialog.showModal !== 'function') {
+        // Browser too old for <dialog>: hide the button rather than ship a broken one.
+        if (openBtn) openBtn.hidden = true;
+        return;
+      }
+
+      var qrBox = document.getElementById('share-qr');
+      var smsBtn = document.getElementById('share-sms');
+      var copyBtn = document.getElementById('share-copy');
+      var urlEl = document.getElementById('share-url');
+      var statusEl = document.getElementById('share-status');
+      var message = 'Check out these free tools: ';
+
+      // The address people are sent to. Change this when the site moves (e.g. to calcbuddy.info).
+      var SHARE_URL = 'https://jaguarblaze.github.io/website/';
+
+      function shareUrl() {
+        return SHARE_URL;
+      }
+
+      function say(text) { statusEl.textContent = text; }
+
+      function render() {
+        var url = shareUrl();
+        urlEl.textContent = url;
+        try {
+          var qr = qrcode(0, 'M'); // type 0 = pick the smallest size that fits
+          qr.addData(url);
+          qr.make();
+          qrBox.innerHTML = qr.createSvgTag({ scalable: true, margin: 4, cellSize: 4 });
+        } catch (e) {
+          qrBox.textContent = 'Could not make a QR code.';
+        }
+        // "sms:?&body=" is the form that works on both iOS and Android.
+        smsBtn.href = 'sms:?&body=' + encodeURIComponent(message + url);
+        // Texting only makes sense on phones/tablets; desktops get the QR code and copy.
+        smsBtn.hidden = !window.matchMedia('(pointer: coarse)').matches;
+        say('');
+      }
+
+      openBtn.addEventListener('click', function () { render(); dialog.showModal(); });
+      document.getElementById('share-close').addEventListener('click', function () { dialog.close(); });
+      // Click on the backdrop (outside the dialog box) closes it.
+      dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
+
+      copyBtn.addEventListener('click', function () {
+        var url = shareUrl();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(
+            function () { say('Link copied.'); },
+            function () { say('Copy failed. Select the link below instead.'); }
+          );
+        } else {
+          say('Copy not supported here. Select the link below instead.');
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
