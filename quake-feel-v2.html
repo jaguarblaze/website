@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Quake Feel v2</title>
+<meta name="description" content="Animated street scenes showing what shaking near the epicentre of a magnitude 1 to 9 earthquake does to people, cars, buildings and bridges.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23d6336c'/%3E%3Cpath d='M6 34h10l5-14 7 28 7-36 6 30 5-8h12' fill='none' stroke='%23fff' stroke-width='5' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+/* VOICE: plain, calm, exact. IDEA: one street, shaken harder each level. Same family look as Quake History. */
+/* plain colour tokens + a dark-mode override (light-dark() needs iOS 17.5+) */
+:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--ink:#161616;--mute:#62625e;--line:#dcdad3;--acc:#d6336c;--chip:#efede7}
+@media(prefers-color-scheme:dark){:root{--bg:#121314;--card:#1c1e20;--ink:#ecebe6;--mute:#9a9a94;--line:#2e3033;--chip:#26282b}}
+.oops{display:none;margin:10px 0 0;padding:10px 14px;border-radius:10px;background:#fff0f3;color:#8a1538;font-size:14px;border:1px solid #f3b6c6}.oops.show{display:block}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:hidden;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+header{padding:calc(14px + env(safe-area-inset-top)) 0 10px}
+h1{font-size:clamp(22px,4vw,30px);line-height:1.1;margin:0;font-weight:800}
+.sub{color:var(--mute);font-size:14px;margin:4px 0 0}
+.stage{position:relative;aspect-ratio:2/1;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#cfe3f0}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.badge{position:absolute;left:12px;top:10px;background:rgba(255,255,255,.88);color:#161616;border-radius:12px;padding:6px 12px 8px;line-height:1.15;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.badge .m{font-size:clamp(26px,6vw,44px);font-weight:800;letter-spacing:-.02em}
+.badge .s{font-size:clamp(11px,2.2vw,14px);font-weight:600}
+.badge .r{font-size:clamp(10px,2vw,12px);color:#55554f}
+@media(max-width:560px){.caption{bottom:6px;font-size:11px;padding:3px 10px}.badge{left:6px;top:6px;padding:3px 8px 4px;border-radius:8px}.badge .m{font-size:20px}.badge .s{font-size:10px}.badge .r{display:none}}
+.caption{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);max-width:calc(100% - 24px);background:rgba(22,22,22,.86);color:#fff;font-weight:600;font-size:clamp(12px,2.4vw,16px);padding:6px 14px;border-radius:999px;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
+.caption.show{opacity:1}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 4px}
+button{font:inherit;font-size:15px;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:96px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-width:48px;padding:0 10px;background:var(--chip)}
+.chips button[aria-current="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
+.chips button.done{color:var(--mute)}
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin:14px 0 8px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card h2{font-size:16px;margin:0 0 8px}
+ol.ev{list-style:none;margin:0;padding:0}
+ol.ev li{display:flex;gap:10px;align-items:flex-start;padding:5px 0;color:var(--mute);transition:color .3s}
+ol.ev li::before{content:"";flex:none;width:12px;height:12px;margin-top:6px;border-radius:50%;border:2px solid var(--line);transition:background .3s,border-color .3s}
+ol.ev li.on{color:var(--ink);font-weight:600}
+ol.ev li.on::before{background:var(--acc);border-color:var(--acc)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:15px}
+dt{color:var(--mute)}
+dd{margin:0;font-weight:600}
+.note{font-size:13px;color:var(--mute);margin:6px 0 30px}
+@media(prefers-reduced-motion:reduce){.caption,ol.ev li,ol.ev li::before{transition:none}}
+</style></head><body>
+<div class="wrap">
+<header>
+  <h1>What an earthquake feels like</h1>
+  <p class="sub">The same street, shaken by a magnitude 1 to 9 quake. Each scene shows typical shaking close to the epicentre.</p>
+</header>
+
+<div class="stage" id="stage">
+  <canvas id="cv" role="img" aria-label="Animated street scene during an earthquake"></canvas>
+  <div class="badge" aria-hidden="true"><div class="m" id="bMag">M1</div><div class="s" id="bInt">Shaking I · Not felt</div><div class="r" id="bRange">near the epicentre</div></div>
+  <div class="caption" id="cap" aria-hidden="true"></div>
+</div>
+<p class="oops" id="oops" role="alert"></p>
+<div class="bar" aria-hidden="true"><i id="prog"></i></div>
+
+<div class="controls">
+  <button id="prev" aria-label="Previous magnitude">◀ Prev</button>
+  <button id="play" class="primary">Pause</button>
+  <button id="next" aria-label="Next magnitude">Next ▶</button>
+  <button id="replay">Replay</button>
+  <div class="chips" id="chips" role="group" aria-label="Jump to magnitude"></div>
+</div>
+
+<div class="grid">
+  <section class="card" aria-live="polite">
+    <h2 id="evTitle">What happens</h2>
+    <ol class="ev" id="ev"></ol>
+  </section>
+  <section class="card">
+    <h2>About this level</h2>
+    <dl>
+      <dt>Shaking near epicentre</dt><dd id="fInt"></dd>
+      <dt>Energy released</dt><dd id="fEn"></dd>
+      <dt>How often, worldwide</dt><dd id="fFreq"></dd>
+      <dt id="fExL">Real example</dt><dd id="fEx"></dd>
+    </dl>
+  </section>
+</div>
+<p class="note">Magnitude measures the energy released at the source. What you feel depends mostly on distance, depth and soil: a magnitude 7 felt 100 miles away can feel like the magnitude 5 scene here. Shaking levels use the Modified Mercalli Intensity scale (I–XII) and follow the USGS magnitude-to-intensity comparison, choosing a typical value within each range. Strong shaking from a magnitude 8 or 9 can last several minutes; here every level is compressed to 10 seconds. Yearly counts are USGS estimates.</p>
+</div>
+
+<script>
+/* ---- compatibility for older iPhones/iPads (iOS 15 and earlier Safari) ---- */
+if(window.CanvasRenderingContext2D&&!CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+    let a=Array.isArray(r)?r.slice():[r||0];
+    a=a.length===1?[a[0],a[0],a[0],a[0]]:a.length===2?[a[0],a[1],a[0],a[1]]:a.length===3?[a[0],a[1],a[2],a[1]]:a;
+    const m=Math.min(Math.abs(w),Math.abs(h))/2,[tl,tr,br,bl]=a.map(v=>Math.max(0,Math.min(+v||0,m)));
+    this.moveTo(x+tl,y);this.lineTo(x+w-tr,y);this.arcTo(x+w,y,x+w,y+tr,tr);this.lineTo(x+w,y+h-br);this.arcTo(x+w,y+h,x+w-br,y+h,br);
+    this.lineTo(x+bl,y+h);this.arcTo(x,y+h,x,y+h-bl,bl);this.lineTo(x,y+tl);this.arcTo(x,y,x+tl,y,tl);this.closePath();return this};
+}
+/* show any script error on the page instead of failing silently */
+function showOops(msg){const el=document.getElementById('oops');if(el&&!el.classList.contains('show')){el.textContent='The animation hit a problem on this browser: '+msg;el.classList.add('show')}}
+addEventListener('error',e=>showOops(e.message||'unknown error'));
+{
+/* ---------------- level data ---------------- */
+const LBL={all:'Everyone feels it; many are frightened',brake:'Drivers pull over and stop',duck:'Hard to stand: people drop, cover and hold on',
+  fall:'Shaking knocks people off their feet',chim2:'Chimney collapses',urm2:'Old brick building collapses',
+  win2:'Windows shatter on the modern buildings',pole2:'Power pole falls and the lines spark',seiche:'River water sloshes in waves',tree:'Trees topple'};
+const ROMAN=['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+const MMINAME=['','Not felt','Weak','Weak','Light','Moderate','Strong','Very strong','Severe','Violent','Extreme','Extreme','Extreme'];
+const LEVELS=[
+ {mag:1,mmi:1,range:'I',freq:'Millions (almost all go unnoticed)',ev:[[1.6,'seismo','Only sensitive seismographs record it'],[2.8,'calm','Nobody notices, indoors or out']]},
+ {mag:2,mmi:2,range:'I–II',freq:'≈ 1.3 million (M2–2.9)',ev:[[2.3,'lamp','Hanging lamp sways slightly'],[2.9,'few','A few people resting upstairs might feel it'],[3.5,'calm','People outside don’t notice']]},
+ {mag:3,mmi:3,range:'II–III',freq:'≈ 130,000 (M3–3.9)',ev:[[2.2,'truck','Feels like a heavy truck rumbling past'],[2.5,'lamp','Hanging lamp swings'],[2.9,'park1','Parked car rocks slightly'],[3.3,'look','Some people stop and look around']]},
+ {mag:4,mmi:5,range:'IV–V',freq:'≈ 13,000 (M4–4.9)',ev:[[2.0,'all2','Nearly everyone feels it; sleepers wake'],[2.4,'rattle','Dishes, windows and doors rattle'],[2.7,'park2','Parked car rocks noticeably'],[3.0,'stop','People stop in their tracks'],[3.4,'dishes','Dishes fall off the shelf and break'],[3.9,'sway','Trees and power lines sway']]},
+ {mag:5,mmi:7,range:'VI–VII',freq:'≈ 1,300 (M5–5.9)',ex:'2011 Virginia, USA (M5.8)',ev:[[2.0,'all'],[2.3,'brake'],[2.6,'duck'],[2.8,'dishes','Dishes and shelves crash down'],[3.1,'plaster','Plaster cracks inside the house'],[3.4,'chim1','Chimney cracks and bricks fall'],[3.9,'parapet','Old brick building: parapet falls, walls crack'],[4.4,'win1','A few windows break'],[4.8,'sway','Trees and power lines whip back and forth']]},
+ {mag:6,mmi:8,range:'VII–IX',freq:'≈ 130 (M6–6.9)',ex:'1994 Northridge, California (M6.7)',ev:[[2.0,'all'],[2.3,'brake'],[2.6,'duck'],[3.0,'chim2'],[3.6,'urm1','Old brick building partly collapses'],[3.9,'win2'],[4.3,'crack1','Cracks appear in the road'],[4.6,'bridge1','Bridge cracks where it rests on its piers'],[4.9,'pole1','Power pole leans over']]},
+ {mag:7,mmi:9,range:'VIII–X',freq:'≈ 15 (M7–7.9)',ex:'2010 Haiti (M7.0)',ev:[[2.0,'all'],[2.3,'brake'],[2.6,'duck'],[3.0,'chim2'],[3.2,'urm2'],[3.7,'house1','Wood house slides off its foundation'],[3.9,'win2'],[4.0,'crack2','Ground cracks open'],[4.4,'tilt1','Modern mid-rise is twisted out of plumb'],[4.7,'pole2'],[5.0,'bridge2','Bridge span shifts on its supports'],[5.4,'seiche']]},
+ {mag:8,mmi:10,range:'IX–XI',freq:'≈ 1 (M8–8.9)',ex:'2010 Maule, Chile (M8.8)',ev:[[2.0,'all'],[2.3,'brake'],[2.6,'fall'],[3.0,'chim2'],[3.2,'urm2'],[3.6,'house2','Wood house partly collapses'],[3.8,'crack3','Road buckles and wide cracks open'],[3.9,'win2'],[4.1,'mid2','Lower floors of the mid-rise collapse'],[4.6,'tower1','Skyscraper sways violently and leans'],[4.7,'pole2'],[5.0,'bridge3','Middle bridge span falls into the river'],[5.4,'seiche'],[5.6,'tree']]},
+ {mag:9,mmi:11,range:'X–XII',freq:'About one every 10–20 years',ex:'2011 Tōhoku, Japan (M9.1)',ev:[[2.0,'all'],[2.3,'brake'],[2.6,'fall'],[2.8,'roll','The ground surface rolls in visible waves'],[3.0,'chim2'],[3.2,'urm2'],[3.3,'house3','Wood house collapses'],[3.5,'crack4','Wide fissures split the ground'],[3.9,'win2'],[3.95,'mid3','Mid-rise collapses'],[4.6,'tower2','Skyscraper is badly damaged and leans'],[4.7,'pole2'],[4.8,'bridge4','Bridge is destroyed'],[5.4,'seiche'],[5.6,'tree']]}
+];
+LEVELS.forEach((L,i)=>{L.idx=i;L.ev=L.ev.map(([t,k,l])=>({t,k,l:l||LBL[k]})).sort((a,b)=>a.t-b.t)});
+const DUR=10;
+/* ground displacement in scene pixels, indexed by Mercalli level */
+const PK=[0,.08,.5,1.1,1.8,2.6,3.6,5,7,9,11,13,15];
+
+/* ---------------- helpers ---------------- */
+const $=s=>document.querySelector(s);
+const cl=x=>x<0?0:x>1?1:x, sm=x=>{x=cl(x);return x*x*(3-2*x)}, lerp=(a,b,k)=>a+(b-a)*k;
+const TAU=Math.PI*2;
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------------- canvas ---------------- */
+const W=1200,H=600,GY=440,RIV0=815,RIV1=1185,WATER=512;
+const cv=$('#cv'),ctx=cv.getContext('2d'),stage=$('#stage');
+let scale=1;
+function resize(){const r=stage.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);scale=cv.width/W}
+new ResizeObserver(resize).observe(stage);resize();
+
+/* ---------------- per-level state ---------------- */
+let L=LEVELS[0],t=0,playing=true,EV={},fired=new Set(),R=rng(1),parts=[],hist=[];
+let ground={x:0,y:0},A=0,amp=0;
+let osc={},lamp,plates,cars,people,cracks,broken,urmTop;
+const T=k=>EV[k]??Infinity, on=k=>t>=T(k), P=(k,d=1)=>cl((t-T(k))/d);
+const once=(k,fn)=>{if(on(k)&&!fired.has(k)){fired.add(k);fn()}};
+
+function envelope(tt){
+  const e=5.2+.35*L.idx,e2=e+1.4;
+  if(tt<1.2)return 0; if(tt<2.2)return .3*sm((tt-1.2)/.3); if(tt<2.8)return .3+.7*sm((tt-2.2)/.6);
+  if(tt<e)return 1; if(tt<e2)return 1-sm((tt-e)/(e2-e)); return 0;
+}
+function groundAt(tt){
+  const a=envelope(tt)*PK[L.mmi],p=tt<2.2;
+  let x=a*(.65*Math.sin(TAU*2.3*tt)+.35*Math.sin(TAU*3.7*tt+1.3))*(p?.5:1);
+  if(L.mmi>=6)x+=a*.4*Math.sin(TAU*.6*tt);   /* big quakes carry slow, long-period waves that rock tall buildings */
+  const y=a*.4*Math.sin(TAU*3.1*tt+.4)*(p?1.6:1);
+  return{x,y};
+}
+function startLevel(i){
+  L=LEVELS[i];t=0;EV={};L.ev.forEach(e=>EV[e.k]=e.t);fired=new Set();R=rng(97+i*13);parts=[];hist=[];
+  /* sway limits grow with shaking level, so tall buildings sway visibly without looking broken before they're damaged */
+  const mm=L.mmi;osc={house:{u:0,v:0,w:TAU*2.5,g:.5,max:6},urm:{u:0,v:0,w:TAU*2.1,g:.6,max:8},mid:{u:0,v:0,w:TAU*1.1,g:.7,max:3+mm*.8},tower:{u:0,v:0,w:TAU*.55,g:.8,max:Math.max(4,(mm-3)*2.4)},tree:{u:0,v:0,w:TAU*1.5,g:1.2,max:14}};
+  lamp={th:0,om:0};
+  plates=[0,1,2].map(j=>({j,y:0,vy:0,state:'shelf'}));
+  cars=[
+   {x:140,lane:456,dir:1,v:0,parked:true,col:'#3d6fb6'},
+   {x:80,lane:484,dir:1,v:60,col:'#d6452f'},{x:430,lane:484,dir:1,v:60,col:'#f0b429'},{x:600,lane:484,dir:1,v:60,col:'#2f9e6e'},
+   {x:300,lane:468,dir:-1,v:55,col:'#7b5ea7'},{x:700,lane:468,dir:-1,v:55,col:'#e8e6df'},{x:1400,lane:468,dir:-1,v:55,col:'#4a4f57'}];
+  cars.forEach(c=>{c.v0=c.v;c.ph=R()*TAU});
+  const shirts=['#d6336c','#1f6fb2','#2f9e6e','#e8890c','#6741d9','#495057'];
+  people=[60,180,300,430,560,700].map((x,j)=>({x,dir:j%2?-1:1,v:18+R()*9,col:shirts[j],ph:R()*TAU,look:j%3===0,delay:j*.12}));
+  /* cracks: road + ground cross-section, revealed by the crack keys */
+  const lvl=on2('crack4')?4:on2('crack3')?3:on2('crack2')?2:on2('crack1')?1:0;
+  cracks=[];const key=['','crack1','crack2','crack3','crack4'][lvl];
+  if(lvl){const n=[0,3,5,6,7][lvl],wMax=[0,2,5,9,16][lvl],deep=[0,0,45,70,110][lvl];
+    for(let j=0;j<n;j++){const x=60+j*(720/n)+R()*50,pts=[];let y=450,xx=x;pts.push([xx,y]);
+      while(y<492+deep){y+=6+R()*7;xx+=(R()-.5)*10;pts.push([xx,Math.min(y,492+deep)])}
+      cracks.push({pts,w:wMax*(.6+R()*.4),t:T(key)+j*.12})}}
+  broken={};for(const b of ['urm','mid','tower'])broken[b]=new Map();
+  urmTop=Array.from({length:14},()=>R());
+  drawUI();
+}
+function on2(k){return EV[k]!==undefined}
+
+/* ---------------- particles ---------------- */
+const MAXP=700;
+function add(p){if(parts.length<MAXP)parts.push(p)}
+function bricks(x0,x1,y,n,col){for(let j=0;j<n;j++)add({k:'brick',x:lerp(x0,x1,R()),y:y-R()*8,vx:(R()-.5)*120,vy:-R()*90,r:R()*TAU,vr:(R()-.5)*12,col,life:99})}
+function glass(x,y,n){for(let j=0;j<n;j++)add({k:'glass',x:x+(R()-.5)*6,y,vx:(R()-.5)*50,vy:-R()*30,life:3})}
+function dust(x,y,n,spread){for(let j=0;j<n;j++)add({k:'dust',x:x+(R()-.5)*spread,y:y-R()*10,vx:(R()-.5)*30,vy:-8-R()*14,r:6+R()*8,life:3+R()*2,max:5})}
+function sparks(x,y,n){for(let j=0;j<n;j++)add({k:'spark',x,y,vx:(R()-.5)*240,vy:-R()*200,life:.6+R()*.5})}
+function splash(x0,x1,n){for(let j=0;j<n;j++)add({k:'drop',x:lerp(x0,x1,R()),y:WATER,vx:(R()-.5)*90,vy:-120-R()*160,life:2})}
+function floorAt(x){return x>RIV0&&x<RIV1?600:GY+8+wave(x)}
+function stepParts(dt){
+  for(const p of parts){
+    p.life-=dt;
+    if(p.k==='dust'){p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=dt*9;continue}
+    p.vy+=600*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.vr)p.r+=p.vr*dt;
+    const f=floorAt(p.x);
+    if(p.x>RIV0&&p.x<RIV1&&p.y>WATER&&p.k!=='drop'){if(!p.sunk){p.sunk=1;if(p.k==='brick'&&R()<.3)splash(p.x-4,p.x+4,2)}p.vy*=.9;p.vx*=.9;if(p.y>598)p.life=0}
+    else if(p.y>f){p.y=f;if(p.k==='brick'&&Math.abs(p.vy)>60){p.vy*=-.3;p.vx*=.5;p.vr*=.5}else{p.vy=0;p.vx*=.8;p.vr=0;if(p.k!=='brick')p.life=Math.min(p.life,.3)}}
+  }
+  parts=parts.filter(p=>p.life>0);
+}
+
+/* ---------------- simulation step ---------------- */
+function wave(x){return on('roll')?7*envelope(t)*P('roll',1)*Math.sin(x/95-9*t):0}
+function step(dt){
+  t=Math.min(DUR,t+dt);
+  const g=groundAt(t),h=1/240,acc=(groundAt(t+h).x-2*g.x+groundAt(t-h).x)/(h*h);
+  ground=g;amp=envelope(t);A=amp*PK[L.mmi];
+  hist.push(g.x);if(hist.length>240)hist.shift();
+  /* buildings and trees: damped oscillators driven by ground acceleration */
+  for(const k in osc){const o=osc[k],z=.12;o.v+=(-o.w*o.w*o.u-2*z*o.w*o.v-acc*o.g)*dt;o.u+=o.v*dt;o.top=o.max*Math.tanh(o.u/o.max)}
+  /* hanging lamp: pendulum forced by ground acceleration (exaggerated so small quakes are visible) */
+  lamp.om+=(-34*Math.sin(lamp.th)-.9*lamp.om-acc*.12)*dt;lamp.th=Math.max(-1.2,Math.min(1.2,lamp.th+lamp.om*dt));
+  /* plates */
+  if(on('dishes'))plates.forEach(p=>{if(p.state==='shelf'&&t>=T('dishes')+p.j*.35){p.state='fall'}
+    if(p.state==='fall'){p.vy+=500*dt;p.y+=p.vy*dt;if(p.y>13){p.y=13;p.state='broken'}}});
+  /* cars */
+  for(const c of cars){if(c.parked)continue;
+    if(on('brake'))c.v=c.v0*(1-sm(P('brake',1.4)));
+    c.x+=c.v*c.dir*dt;if(c.dir>0&&c.x>1290)c.x=-90;if(c.dir<0&&c.x<-90)c.x=1290}
+  /* people */
+  for(const p of people){
+    const shook=amp>.02,stopAll=on('stop')||on('duck')||on('fall'),looking=on('look')&&p.look&&shook;
+    p.mode=on('fall')&&t>T('fall')+p.delay?'down':on('duck')&&t>T('duck')+p.delay?'duck':((stopAll&&t>T(on('stop')?'stop':'duck'))||looking)?'stand':'walk';
+    if(p.mode==='stand'&&!shook&&t>8.4&&!on('duck')&&!on('fall'))p.mode='walk';
+    if(p.mode==='walk'){p.x+=p.v*p.dir*dt;if(p.x>800)p.dir=-1;if(p.x<20)p.dir=1}
+  }
+  /* one-shot damage events */
+  once('chim1',()=>bricks(140,160,GY-150,10,'#a04b35'));
+  once('chim2',()=>bricks(138,162,GY-170,22,'#a04b35'));
+  once('parapet',()=>bricks(205,335,GY-150,18,'#b5523b'));
+  once('urm1',()=>bricks(205,335,GY-150,26,'#b5523b'));
+  once('urm2',()=>bricks(205,335,GY-150,30,'#b5523b'));
+  if(on('pole2')&&!fired.has('spark')&&P('pole2',1)>.7){fired.add('spark');{const [sx,sy]=poleTip(735,1.42,140);sparks(sx,sy,40)}}
+  breakWindows();
+  /* collapse dust */
+  const dustIf=(k,d,x0,x1,n)=>{const p=P(k,d);if(p>0&&p<1&&on(k)&&R()<.18)dust(lerp(x0,x1,R()),GY,n,20)};
+  dustIf('urm1',1.4,205,335,1);dustIf('urm2',1.8,200,340,3);dustIf('house2',1.2,25,175,1);dustIf('house3',1.6,20,180,2);
+  dustIf('mid2',1.4,365,490,2);dustIf('mid3',2,360,495,4);dustIf('chim2',.6,135,165,1);
+  if(on('bridge3')&&!fired.has('spl3')&&P('bridge3',2)>.55){fired.add('spl3');splash(950,1050,50)}
+  if(on('bridge4')&&!fired.has('spl4')&&P('bridge4',2.2)>.5){fired.add('spl4');splash(830,1170,90)}
+  stepParts(dt);
+}
+/* windows break progressively; each building keeps a map of broken window -> time */
+const WINDEF={urm:{cols:3,rows:3},mid:{cols:4,rows:7},tower:{cols:4,rows:22}};
+function breakWindows(){
+  const want={urm:0,mid:0,tower:0};
+  if(on('parapet'))want.urm=.3;if(on('urm1'))want.urm=.6;
+  if(on('win1'))want.mid=.08;if(on('win2')){want.mid=.4;want.tower=.15}
+  if(on('tilt1'))want.mid=.55;if(on('mid2'))want.mid=.7;if(on('tower1'))want.tower=.35;if(on('tower2'))want.tower=.6;
+  for(const b in want){const d=WINDEF[b],n=d.cols*d.rows,m=broken[b];
+    if(m.size<Math.round(want[b]*n)&&R()<.5){let k;do{k=Math.floor(R()*n)}while(m.has(k));m.set(k,t);
+      const pos=winPos(b,k);if(pos)glass(pos.x,pos.y,b==='tower'?4:3)}}
+}
+function winPos(b,k){const d=WINDEF[b],c=k%d.cols,r=Math.floor(k/d.cols);
+  if(b==='urm')return{x:215+c*42+12,y:GY-r*46-30};if(b==='mid')return{x:380+c*27+8,y:GY-r*32-18};return{x:512+c*20+6,y:GY-r*15-10}}
+
+/* ---------------- drawing ---------------- */
+function skewTop(top,h){ctx.transform(1,0,-top/h,1,0,0)}
+function poly(pts,fill,stroke,lw){ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke()}}
+function rubble(x,w,h,col,specks){if(h<=0)return;const pts=[[x-w*.1,0]];for(let j=0;j<=10;j++){const k=j/10;pts.push([x+k*w,-h*Math.sin(Math.PI*k)*(.75+.25*urmTop[j%14])])}pts.push([x+w*1.1,0]);poly(pts,col,'rgba(0,0,0,.25)',1);
+  ctx.fillStyle=specks;for(let j=0;j<Math.round(w/8);j++){const k=urmTop[j%14],xx=x+((j*37)%w),yy=-h*Math.sin(Math.PI*(xx-x)/w)*k*.8;ctx.fillRect(xx,yy-3,5,3)}}
+
+function drawSky(){
+  const g=ctx.createLinearGradient(0,0,0,GY);g.addColorStop(0,'#9cc9e8');g.addColorStop(1,'#dcecf5');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(255,255,255,.85)';for(const [x0,y,s] of [[120,70,1],[480,50,.8],[760,90,1.1]]){const x=((x0+performance.now()*.004*s)%1400)-100;
+    ctx.beginPath();ctx.arc(x,y,18*s,0,TAU);ctx.arc(x+22*s,y-8*s,22*s,0,TAU);ctx.arc(x+46*s,y,16*s,0,TAU);ctx.fill()}
+  ctx.fillStyle='#b7cfa4';ctx.beginPath();ctx.moveTo(0,GY);for(let x=0;x<=W;x+=40)ctx.lineTo(x,GY-60-28*Math.sin(x/170)-14*Math.sin(x/61));ctx.lineTo(W,GY);ctx.fill();
+}
+function drawSeismo(){
+  const x0=W-292,y0=16,w=276,h=64;
+  ctx.fillStyle='rgba(255,255,255,.92)';ctx.beginPath();ctx.roundRect(x0,y0,w,h,10);ctx.fill();
+  ctx.strokeStyle='#e3e0d8';ctx.lineWidth=1;for(let j=1;j<4;j++){ctx.beginPath();ctx.moveTo(x0+8,y0+j*h/4);ctx.lineTo(x0+w-8,y0+j*h/4);ctx.stroke()}
+  ctx.fillStyle='#62625e';ctx.font='600 11px Archivo,system-ui,sans-serif';ctx.fillText('SEISMOGRAPH',x0+10,y0+14);
+  ctx.strokeStyle='#d6336c';ctx.lineWidth=1.6;ctx.beginPath();
+  const gain=Math.min(26,3+2.1*L.mmi)/PK[L.mmi];   /* trace height grows with each level; the instrument amplifies motion too small to see */
+  hist.forEach((v,j)=>{const x=x0+8+j*(w-16)/240,y=y0+h/2+4+Math.max(-24,Math.min(24,v*gain));j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();
+}
+function drawGround(){
+  const seg=(x0,x1,y0,y1,col)=>{ctx.beginPath();ctx.moveTo(x0,y1+wave(x0));for(let x=x0;x<=x1;x+=15)ctx.lineTo(x,y0+wave(x));ctx.lineTo(x1,y0+wave(x1));for(let x=x1;x>=x0;x-=15)ctx.lineTo(x,y1+wave(x));ctx.closePath();ctx.fillStyle=col;ctx.fill()};
+  for(const [a,b] of [[-40,RIV0],[RIV1,W+40]]){
+    seg(a,b,GY,450,'#cfc6b6');seg(a,b,450,492,'#5d6168');seg(a,b,492,516,'#d9d1c2');seg(a,b,516,H+20,'#8b6b4e');
+    ctx.strokeStyle='#e9e4d6';ctx.lineWidth=2;ctx.setLineDash([18,16]);ctx.beginPath();for(let x=a;x<=b;x+=15)x===a?ctx.moveTo(x,471+wave(x)):ctx.lineTo(x,471+wave(x));ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle='rgba(60,40,25,.35)';ctx.lineWidth=1;for(const y of [540,566,590]){ctx.beginPath();for(let x=a;x<=b;x+=15)x===a?ctx.moveTo(x,y+4*Math.sin(x/40)+wave(x)):ctx.lineTo(x,y+4*Math.sin(x/40)+wave(x));ctx.stroke()}
+  }
+  /* river banks */
+  poly([[RIV0,516],[RIV0,600],[RIV0+40,600]],'#8b6b4e');poly([[RIV1,516],[RIV1,600],[RIV1-40,600]],'#8b6b4e');
+  /* cracks */
+  for(const c of cracks){const p=cl((t-c.t)/1.1);if(p<=0)continue;const w=c.w*sm(p),n=c.pts.length,shown=Math.max(2,Math.ceil(n*Math.min(1,p*1.6)));
+    const pts=c.pts.slice(0,shown),L1=pts.map(([x,y],i)=>[x-w/2*(1-i/n*.7),y+wave(x)]),R1=pts.map(([x,y],i)=>[x+w/2*(1-i/n*.7),y+wave(x)]).reverse();
+    poly(L1.concat(R1),'#231d18')}
+}
+function drawRiverBack(){ctx.fillStyle='#a08668';ctx.fillRect(RIV0-20,446,RIV1-RIV0+40,80);ctx.fillStyle='#6a5240';ctx.fillRect(RIV0,560,RIV1-RIV0,40)}
+function waterY(x){const a=A*.5*Math.sin(x/18+t*9)+(on('seiche')?10*P('seiche',1)*Math.max(.25,amp)*Math.sin(x/60-t*3):0);return WATER+a}
+function drawWater(){ctx.beginPath();ctx.moveTo(RIV0,600);for(let x=RIV0;x<=RIV1;x+=8)ctx.lineTo(x,waterY(x));ctx.lineTo(RIV1,600);ctx.closePath();ctx.fillStyle='rgba(58,120,170,.82)';ctx.fill()}
+
+/* wood house: x 20-170 */
+function drawHouse(){
+  const o=osc.house,c=on('house3')?sm(P('house3',1.6)):on('house2')?.45*sm(P('house2',1.2)):0;
+  const slide=on('house1')?12*sm(P('house1',.8)):on('house2')||on('house3')?10:0,tilt=on('house1')?.035*sm(P('house1',.8)):on('house2')?.06*P('house2',1.2):on('house3')?.08:0;
+  const hh=105*(1-.8*c);
+  ctx.save();ctx.translate(20+slide,GY+wave(95));ctx.rotate(tilt);
+  if(c>0)rubble(-6,162,34*c,'#9c7a55','#6e4f33');
+  if(c<.97){ctx.save();skewTop(o.top*(1-c),hh);
+    poly([[0,0],[150,0],[150,-hh],[0,-hh]],'#ead7b0','#8a7352',1.5);
+    ctx.strokeStyle='rgba(120,95,60,.25)';ctx.lineWidth=1;for(let y=-8;y>-hh;y-=8){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(150,y);ctx.stroke()}
+    if(c<.35){/* cutaway window: lamp + shelf of plates */
+      ctx.save();ctx.beginPath();ctx.rect(16,-92,64,50);ctx.clip();ctx.fillStyle='#fff3d6';ctx.fillRect(16,-92,64,50);
+      ctx.strokeStyle='#8a7352';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(22,-58);ctx.lineTo(74,-58);ctx.stroke();
+      plates.forEach(p=>{const jx=(on('rattle')||L.mmi>=5)&&p.state==='shelf'?Math.sin(t*41+p.j*2)*Math.min(1.6,A*.5):0,x=34+p.j*12+jx;
+        if(p.state==='broken'){ctx.fillStyle='#e9eef2';for(let s=0;s<3;s++){ctx.beginPath();ctx.moveTo(x-5+s*4,-43);ctx.lineTo(x-2+s*4,-47);ctx.lineTo(x+s*4,-43);ctx.fill()}}
+        else{ctx.fillStyle='#e9eef2';ctx.strokeStyle='#6c86a0';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,-63+(p.state==='fall'?p.y+5:0),3,5,0,0,TAU);ctx.fill();ctx.stroke()}});
+      ctx.save();ctx.translate(48,-92);ctx.rotate(lamp.th);ctx.strokeStyle='#444';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,20);ctx.stroke();
+      ctx.fillStyle='#e8890c';ctx.beginPath();ctx.moveTo(-8,28);ctx.lineTo(8,28);ctx.lineTo(4,20);ctx.lineTo(-4,20);ctx.fill();ctx.fillStyle='#fff6a8';ctx.beginPath();ctx.arc(0,29,2.5,0,TAU);ctx.fill();ctx.restore();
+      ctx.restore();ctx.strokeStyle='#6b5538';ctx.lineWidth=3;ctx.strokeRect(16,-92,64,50);
+    }else{ctx.fillStyle='#4a3b2a';ctx.fillRect(16,-hh*.8,64,hh*.45)}
+    ctx.fillStyle='#7a4b3a';ctx.fillRect(104,-Math.min(48,hh),22,Math.min(48,hh));ctx.fillStyle='#c9a227';ctx.beginPath();ctx.arc(121,-Math.min(48,hh)/2,1.8,0,TAU);ctx.fill();
+    if(on('plaster')||on('house1')||on('house2')){ctx.strokeStyle='#5b4a33';ctx.lineWidth=1.4;ctx.beginPath();const pp=P('plaster',1)||1;ctx.moveTo(92,-20);ctx.lineTo(96,-34);ctx.lineTo(93,-44);ctx.lineTo(99,-58*pp);ctx.stroke()}
+    /* roof + chimney */
+    const rt=-hh,peak=-hh-50*(1-.6*c);
+    const chimH=on('chim2')?Math.max(0,1-P('chim2',.5))*34:on('chim1')?18:34;
+    if(chimH>0)poly([[116,rt-22],[134,rt-22],[134,rt-22-chimH],[116,rt-22-chimH]],'#a04b35','#6e2f22',1);
+    if(on('chim2')||on('chim1'))poly([[116,rt-22],[134,rt-22],[134,rt-26],[116,rt-26]],'#a04b35');
+    poly([[-12,rt],[162,rt],[75+c*30,peak]],'#7c4a3a','#4e2c22',1.5);
+    ctx.restore()}
+  ctx.restore();
+}
+/* old unreinforced brick shop: x 205-335 */
+function drawURM(){
+  const o=osc.urm,c=on('urm2')?sm(P('urm2',1.8)):on('urm1')?.38*sm(P('urm1',1.4)):0,bodyH=138,hh=bodyH*(1-.85*c);
+  const parapetGone=on('parapet')||on('urm1')||on('urm2');
+  ctx.save();ctx.translate(205,GY+wave(270));
+  if(c>0)rubble(-12,154,44*c+(parapetGone?4:0),'#a3533f','#6d2f22');
+  ctx.save();skewTop(o.top*(1-c),bodyH);
+  const top=[];for(let j=0;j<=13;j++){const x=j*10;top.push([x,-hh-(c>0?(urmTop[j]-.5)*16*Math.min(1,c*3):0)])}
+  poly([[0,0],[130,0],...top.reverse()],'#b5523b','#7a3324',1.5);
+  ctx.strokeStyle='rgba(255,230,210,.22)';ctx.lineWidth=1;for(let y=-6;y>-hh+4;y-=6){ctx.beginPath();ctx.moveTo(1,y);ctx.lineTo(129,y);ctx.stroke()}
+  if(!parapetGone){poly([[-4,-bodyH],[134,-bodyH],[134,-bodyH-12],[-4,-bodyH-12]],'#9c4331','#7a3324',1)}
+  for(let r=0;r<3;r++)for(let col=0;col<3;col++){const k=r*3+col,wy=-r*46-40;if(-wy+6>hh)continue;const x=10+col*42;
+    ctx.fillStyle=broken.urm.has(k)?'#2b2b2b':'#9fc3dd';ctx.beginPath();ctx.roundRect(x,wy,24,28,[12,12,0,0]);ctx.fill();ctx.strokeStyle='#efe6d6';ctx.lineWidth=2;ctx.stroke()}
+  if(hh>40&&!on('urm2')){ctx.fillStyle='#2f2a26';ctx.fillRect(18,-56,94,12);ctx.fillStyle='#f3e9d2';ctx.font='700 9px Archivo,system-ui,sans-serif';ctx.textAlign='center';ctx.fillText('HARDWARE',65,-47);ctx.textAlign='left'}
+  if(parapetGone||on('plaster')){ctx.strokeStyle='#3a1a12';ctx.lineWidth=1.6;const k=on('urm1')?1:P('parapet',1);
+    for(const [x,y] of [[40,-hh],[96,-hh]]){ctx.beginPath();let xx=x,yy=y;ctx.moveTo(xx,yy);for(let s=0;s<8*k;s++){xx+=s%2?5:0;yy+=s%2?0:6;ctx.lineTo(xx,yy)}ctx.stroke()}}
+  ctx.restore();ctx.restore();
+}
+/* modern mid-rise: x 368-488, 7 floors */
+function drawMid(){
+  const o=osc.mid,soft=on('mid2')?sm(P('mid2',1.4)):0,full=on('mid3')?sm(P('mid3',2)):0;
+  const tilt=on('tilt1')?.03*sm(P('tilt1',1)):on('mid2')?.05*soft:on('mid3')?.06:0;
+  ctx.save();ctx.translate(368,GY+wave(428));ctx.rotate(-tilt);
+  if(soft>0||full>0)rubble(-14,148,14*soft+46*full,'#9aa2a9','#6b737a');
+  ctx.save();skewTop(o.top*(1-full),224);
+  let y=0;const FH=32;
+  for(let f=0;f<7;f++){let fh=FH;if(f<2)fh=FH*(1-.88*soft);fh*=1-.93*full;
+    const yy=y-fh;if(fh>.8){ctx.fillStyle=f%2?'#a9b2ba':'#b3bbc2';ctx.fillRect(0,yy,120,fh);ctx.fillStyle='#8b949c';ctx.fillRect(-2,yy-2,124,3);
+      if(fh>14)for(let c=0;c<4;c++){const k=f*4+c,b=broken.mid.has(k);ctx.fillStyle=b?'#2b2b2b':'#cfe4f2';ctx.fillRect(10+c*27,yy+6,18,fh-12);if(b){ctx.strokeStyle='#e9eef2';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(10+c*27,yy+6);ctx.lineTo(18+c*27,yy+fh/2);ctx.lineTo(28+c*27,yy+8);ctx.stroke()}}}
+    y=yy}
+  poly([[0,y-2],[120,y-2],[120,y-8],[0,y-8]],'#7d868e');
+  if(on('tilt1')||on('mid2')){ctx.strokeStyle='#3d4247';ctx.lineWidth=1.6;for(const x of [30,86]){ctx.beginPath();ctx.moveTo(x,-4);ctx.lineTo(x+10,-30);ctx.lineTo(x+2,-56);ctx.stroke()}}
+  ctx.restore();ctx.restore();
+}
+/* steel/glass tower: x 506-594, 22 floors */
+function drawTower(){
+  const o=osc.tower,lean=on('tower2')?.09*sm(P('tower2',1.6)):on('tower1')?.035*sm(P('tower1',1.2)):0;
+  ctx.save();ctx.translate(550,GY+wave(550));ctx.rotate(lean);ctx.translate(-44,0);
+  ctx.save();skewTop(o.top,330);
+  poly([[0,0],[88,0],[88,-330],[0,-330]],'#58738f','#3d5168',1.5);
+  for(let r=0;r<22;r++)for(let c=0;c<4;c++){const k=r*4+c,b=broken.tower.has(k);ctx.fillStyle=b?'#1d2630':(r+c)%3?'#8fb0cf':'#a9c6e0';ctx.fillRect(6+c*20,-r*15-13,16,11)}
+  ctx.fillStyle='#3d5168';ctx.fillRect(40,-352,8,22);ctx.fillRect(43,-372,2,20);
+  if(on('tower1')||on('tower2')){ctx.strokeStyle='#1c2733';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(20,-60);ctx.lineTo(34,-110);ctx.lineTo(28,-150);ctx.moveTo(70,-90);ctx.lineTo(58,-140);ctx.stroke()}
+  ctx.restore();ctx.restore();
+}
+function drawTree(x,fallKey){
+  const o=osc.tree,f=fallKey&&on(fallKey)?sm(P(fallKey,1.3))*1.45:0;
+  ctx.save();ctx.translate(x,GY+wave(x));ctx.rotate(f);skewTop(o.top*(x%2?1:-.8),70);
+  ctx.fillStyle='#7a5a3c';ctx.fillRect(-4,-46,8,46);
+  ctx.fillStyle='#4f9a5c';for(const [dx,dy,r] of [[0,-62,22],[-15,-52,15],[15,-52,15],[0,-80,14]]){ctx.beginPath();ctx.arc(dx,dy,r,0,TAU);ctx.fill()}
+  ctx.restore();
+}
+/* power poles at 615, 735, 805 */
+function poleTip(x,ang,h){return[x+Math.sin(ang)*h,GY+wave(x)-Math.cos(ang)*h]}
+function drawPoles(){
+  const sway=osc.tree.top*.35,a2=on('pole2')?sm(P('pole2',1))*1.42:on('pole1')?.2*sm(P('pole1',1)):sway*.01;
+  const ps=[[615,sway*.008],[735,a2],[805,-sway*.006]];
+  const tips=ps.map(([x,a])=>poleTip(x,a,140));
+  ctx.strokeStyle='#2d2d2d';ctx.lineWidth=1.3;
+  for(let j=0;j<2;j++){const [x1,y1]=tips[j],[x2,y2]=tips[j+1],mid=(x1+x2)/2,sag=14+Math.sin(t*5+j)*A*1.4;
+    if(on('pole2')&&P('pole2',1)>.85){ctx.beginPath();ctx.moveTo(j?x2:x1,j?y2:y1);ctx.quadraticCurveTo(mid+(j?12:-12),GY-10,(j?x2:x1)+(j?-30:30),GY-2);ctx.stroke();continue}
+    ctx.beginPath();ctx.moveTo(x1,y1+4);ctx.quadraticCurveTo(mid,(y1+y2)/2+sag+10,x2,y2+4);ctx.stroke()}
+  for(const [x,a] of ps){ctx.save();ctx.translate(x,GY+wave(x));ctx.rotate(a);ctx.fillStyle='#6b5137';ctx.fillRect(-3,-140,6,140);ctx.fillRect(-16,-132,32,4);ctx.restore()}
+}
+/* bridge: three spans over the river */
+function drawBridge(){
+  const spans=[[RIV0,945],[945,1055],[1055,RIV1]],bounce=ground.y*.6;
+  const pierTilt=on('bridge4')?.18*sm(P('bridge4',2)):0;
+  for(const [x,j] of [[945,0],[1055,1]]){ctx.save();ctx.translate(x,600);ctx.rotate(j?pierTilt:-pierTilt*.7);poly([[-9,0],[9,0],[7,-108],[-7,-108]],'#9aa2a9','#6b737a',1);
+    if(on('bridge1')||on('bridge2')||on('bridge3')){ctx.strokeStyle='#30353a';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-6,-104);ctx.lineTo(0,-92);ctx.lineTo(-3,-84);ctx.stroke()}ctx.restore()}
+  spans.forEach(([x0,x1],j)=>{
+    let dx=0,dy=bounce,rot=0,pivot=x0;
+    if(j===1&&on('bridge2'))dx=10*sm(P('bridge2',1));
+    const fallK=on('bridge4')?'bridge4':j===1&&on('bridge3')?'bridge3':null;
+    if(fallK){const p=P(fallK,fallK==='bridge4'?2.2:2)-(fallK==='bridge4'?j*.12:0),r=cl(p/.4),d=cl((p-.4)/.6);
+      if(j===2){pivot=x1;rot=-.4*sm(r)}else rot=.4*sm(r);dx=j===1?6:0;dy+=95*sm(d)}
+    ctx.save();ctx.translate(pivot+dx,492+dy);ctx.rotate(rot);ctx.translate(-pivot,-492);
+    poly([[x0,452],[x1,452],[x1,478],[x0,478]],'#5d6168');poly([[x0,478],[x1,478],[x1,492],[x0,492]],'#8f979e','#646b72',1);
+    ctx.strokeStyle='#e9e4d6';ctx.lineWidth=2;ctx.setLineDash([18,16]);ctx.beginPath();ctx.moveTo(x0,471);ctx.lineTo(x1,471);ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle='#5a6168';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x0,444);ctx.lineTo(x1,444);ctx.stroke();for(let x=x0+6;x<x1;x+=14){ctx.beginPath();ctx.moveTo(x,444);ctx.lineTo(x,452);ctx.stroke()}
+    ctx.restore()});
+  poly([[RIV0-14,492],[RIV0+4,492],[RIV0+4,520],[RIV0-14,520]],'#9aa2a9');poly([[RIV1-4,492],[RIV1+14,492],[RIV1+14,520],[RIV1-4,520]],'#9aa2a9');
+}
+function drawCar(c){
+  const big=L.mmi>=10?1:L.mmi>=8?.6:.3,hop=c.parked?0:-Math.abs(Math.sin(t*9+c.ph))*Math.min(7,A*big*.6),rock=c.parked?Math.sin(t*11+c.ph)*Math.min(.12,A*.025):Math.sin(t*8+c.ph)*Math.min(.06,A*.006);
+  ctx.save();ctx.translate(c.x,c.lane+hop+wave(c.x));ctx.rotate(rock);ctx.scale(c.dir,1);
+  ctx.fillStyle=c.col;ctx.beginPath();ctx.roundRect(-24,-15,48,11,4);ctx.fill();ctx.beginPath();ctx.roundRect(-13,-24,26,11,[6,8,0,0]);ctx.fill();
+  ctx.fillStyle='#cfe4f2';ctx.fillRect(-9,-22,8,7);ctx.fillRect(2,-22,8,7);ctx.fillStyle='#ffe58a';ctx.fillRect(21,-13,3,3);
+  ctx.fillStyle='#222';for(const x of [-14,14]){ctx.beginPath();ctx.arc(x,-4,5,0,TAU);ctx.fill()}
+  ctx.restore();
+}
+function drawPerson(p){
+  const y=505+wave(p.x),walk=p.mode==='walk',sw=walk?Math.sin(t*9+p.ph)*.5:0;
+  ctx.save();ctx.translate(p.x,y);ctx.scale(p.dir,1);ctx.strokeStyle='#2a2a2a';ctx.lineWidth=2.4;ctx.lineCap='round';
+  if(p.mode==='down'){/* knocked down: sitting, arms over head */
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(10,-2);ctx.moveTo(0,0);ctx.lineTo(-2,-12);ctx.stroke();
+    ctx.strokeStyle=p.col;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,-2);ctx.lineTo(-3,-14);ctx.stroke();
+    ctx.strokeStyle='#2a2a2a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-3,-12);ctx.lineTo(2,-22);ctx.stroke();ctx.fillStyle='#e0b48c';ctx.beginPath();ctx.arc(-4,-19,4.5,0,TAU);ctx.fill();
+  }else if(p.mode==='duck'){/* drop, cover, hold on */
+    ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(-2,-7);ctx.lineTo(6,0);ctx.stroke();
+    ctx.strokeStyle=p.col;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-1,-7);ctx.lineTo(4,-14);ctx.stroke();
+    ctx.fillStyle='#e0b48c';ctx.beginPath();ctx.arc(8,-15,4.5,0,TAU);ctx.fill();ctx.strokeStyle='#2a2a2a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(3,-13);ctx.lineTo(10,-20);ctx.lineTo(13,-15);ctx.stroke();
+  }else{
+    const look=p.mode==='stand'?Math.sin(t*2.4+p.ph)*2:0;
+    ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(Math.sin(sw)*7,0);ctx.moveTo(0,-13);ctx.lineTo(-Math.sin(sw)*7,0);ctx.stroke();
+    ctx.strokeStyle=p.col;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(0,-27);ctx.stroke();
+    ctx.strokeStyle='#2a2a2a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-25);ctx.lineTo(-Math.sin(sw)*6+(p.mode==='stand'?-4:0),-16);ctx.moveTo(0,-25);ctx.lineTo(Math.sin(sw)*6+(p.mode==='stand'?4:0),-16);ctx.stroke();
+    ctx.fillStyle='#e0b48c';ctx.beginPath();ctx.arc(look,-33,4.8,0,TAU);ctx.fill();
+  }
+  ctx.restore();
+}
+function drawParts(){
+  for(const p of parts){
+    if(p.k==='dust'){ctx.fillStyle=`rgba(150,138,120,${.24*cl(p.life/p.max)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill()}
+    else if(p.k==='brick'){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);ctx.fillStyle=p.col;ctx.fillRect(-3,-2,6,4);ctx.restore()}
+    else if(p.k==='glass'){ctx.fillStyle='rgba(220,240,255,.9)';ctx.fillRect(p.x,p.y,2.5,2.5)}
+    else if(p.k==='spark'){ctx.fillStyle=`rgba(255,${180+Math.random()*60|0},60,${cl(p.life*1.6)})`;ctx.fillRect(p.x,p.y,3,3)}
+    else if(p.k==='drop'){ctx.fillStyle='rgba(150,200,235,.9)';ctx.beginPath();ctx.arc(p.x,p.y,2.2,0,TAU);ctx.fill()}
+  }
+}
+function draw(){
+  ctx.setTransform(scale,0,0,scale,0,0);
+  drawSky();
+  const cam=reduce?.35:1;
+  ctx.save();ctx.translate(ground.x*cam,ground.y*cam);
+  drawRiverBack();drawGround();
+  drawTower();drawMid();drawURM();drawHouse();
+  drawTree(190,null);drawTree(354,null);drawTree(668,'tree');
+  drawPoles();
+  drawBridge();drawWater();
+  cars.filter(c=>c.lane<470).forEach(drawCar);cars.filter(c=>c.lane>=470).forEach(drawCar);
+  people.forEach(drawPerson);
+  drawParts();
+  ctx.restore();
+  drawSeismo();
+}
+
+/* ---------------- UI ---------------- */
+const chips=$('#chips');
+LEVELS.forEach((l,i)=>{const b=document.createElement('button');b.textContent='M'+l.mag;b.setAttribute('aria-label','Magnitude '+l.mag);b.onclick=()=>{startLevel(i);setPlay(true)};chips.appendChild(b)});
+const fmtEnergy=m=>{if(m===1)return'Baseline for this scale';const x=Math.pow(10,1.5*(m-1));const s=x>=1e12?(x/1e12).toFixed(0)+' trillion':x>=1e9?(x/1e9).toFixed(0)+' billion':x>=1e6?(x/1e6).toFixed(0)+' million':x>=1e3?Math.round(x/1e3)*1e3:Math.round(x);
+  return`About 32× the M${m-1} scene, ${typeof s==='number'?s.toLocaleString():s}× the M1 scene`};
+let lastOn=-1,capTimer=0;
+function drawUI(){
+  $('#bMag').textContent='M'+L.mag;$('#bInt').textContent=`Shaking ${ROMAN[L.mmi]} · ${MMINAME[L.mmi]}`;$('#bRange').textContent=`near the epicentre (typically ${L.range})`;
+  $('#fInt').textContent=`${ROMAN[L.mmi]} (${MMINAME[L.mmi]}), typically ${L.range}`;$('#fEn').textContent=fmtEnergy(L.mag);$('#fFreq').textContent=L.freq+' per year';
+  $('#fEx').textContent=L.ex||'—';
+  $('#evTitle').textContent=`What happens at M${L.mag}`;
+  $('#ev').innerHTML=L.ev.map(e=>`<li>${e.l}</li>`).join('');lastOn=-1;
+  [...chips.children].forEach((b,i)=>{b.setAttribute('aria-current',i===L.idx?'true':'false');b.classList.toggle('done',i<L.idx)});
+  cv.setAttribute('aria-label',`Magnitude ${L.mag} earthquake: ${L.ev.map(e=>e.l).join('. ')}.`);
+  $('#cap').classList.remove('show');
+}
+function tickUI(){
+  $('#prog').style.width=(t/DUR*100)+'%';
+  let n=0;L.ev.forEach(e=>{if(t>=e.t)n++});
+  if(n!==lastOn){const lis=$('#ev').children;for(let j=0;j<lis.length;j++)lis[j].classList.toggle('on',j<n);
+    if(n>0&&n>lastOn&&lastOn>=0){const c=$('#cap');c.textContent=L.ev[n-1].l;c.classList.add('show');capTimer=2.6}lastOn=n}
+  if(capTimer>0&&playing){capTimer-=1/60;if(capTimer<=0)$('#cap').classList.remove('show')}
+}
+function setPlay(v){playing=v;$('#play').textContent=v?'Pause':'Play';last=performance.now()}
+$('#play').onclick=()=>setPlay(!playing);
+$('#prev').onclick=()=>{startLevel((L.idx+LEVELS.length-1)%LEVELS.length);setPlay(true)};
+$('#next').onclick=()=>{startLevel((L.idx+1)%LEVELS.length);setPlay(true)};
+$('#replay').onclick=()=>{startLevel(L.idx);setPlay(true)};
+addEventListener('keydown',e=>{if(e.target&&e.target.closest&&e.target.closest('button')&&e.key===' ')return;if(e.key===' '){e.preventDefault();setPlay(!playing)}else if(e.key==='ArrowRight')$('#next').click();else if(e.key==='ArrowLeft')$('#prev').click()});
+
+/* ---------------- main loop ---------------- */
+let last=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);   /* schedule first, so one bad frame can't stop the animation */
+  try{
+    const dt=Math.min(.05,(now-last)/1000);last=now;
+    if(playing){let left=dt;while(left>0){const h=Math.min(left,1/120);step(h);left-=h}
+      if(t>=DUR){startLevel((L.idx+1)%LEVELS.length)}}
+    draw();tickUI();
+  }catch(err){showOops(err&&err.message||String(err))}
+}
+/* deep link: ?m=6 starts at that magnitude */
+const qm=+new URLSearchParams(location.search).get('m');
+startLevel(qm>=1&&qm<=9?qm-1:0);requestAnimationFrame(frame);
+window.__qf={get cars(){return cars},seek(s){while(t<s-1e-6)step(Math.min(1/120,s-t))},level:i=>startLevel(i),pause:()=>setPlay(false),get t(){return t}};
+}
+</script>
+</body></html>
