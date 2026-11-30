@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0e1411">
-<title>Coteau Talking Level v5</title>
+<title>Coteau Talking Level v6</title>
 <style>
   :root{
     --bg:#0e1411; --panel:#18211c; --line:#2b3a31; --txt:#e8f0ea; --dim:#8da093;
@@ -52,7 +52,7 @@
 </head>
 <body>
 
-<h1><span>Talking Level</span><span id="ver">v5</span></h1>
+<h1><span>Talking Level</span><span id="ver">v6</span></h1>
 
 <div class="edge">▲ TOP OF PHONE = “BACKWARDS”</div>
 <div class="vialwrap">
@@ -85,7 +85,7 @@
   <summary>Settings &amp; calibration</summary>
 
   <label>Speak every <b id="ivV">5 s</b></label>
-  <input type="range" id="iv" min="2" max="15" step="1">
+  <input type="range" id="iv" min="1" max="15" step="1">
 
   <label>Level tolerance ± <b id="tolV">0.5°</b></label>
   <input type="range" id="tol" min="0.1" max="2" step="0.1">
@@ -95,7 +95,7 @@
 
   <label class="chk"><input type="checkbox" id="voice"> Voice on</label>
   <label class="chk"><input type="checkbox" id="flip"> Reverse wording (say which side to <i>raise</i>)</label>
-  <p class="note">It names one axis at a time, left/right first, then forwards/backwards, with no degrees. Default: “tip” means lower the high side. Left edge high → “tip left”; top edge high → “tip forwards”. Tick the box for the opposite convention.</p>
+  <p class="note">It names one axis at a time, left/right first, then forwards/backwards, with no degrees. Checked (default): “tip” names the side to raise, so left edge high → “tip right”. Unchecked: “tip” names the side to lower, so left edge high → “tip left”.</p>
 
   <div class="row">
     <button class="sm" id="zero">Set zero here</button>
@@ -124,10 +124,10 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const KEY = 'coteau-talking-level-v5';
+  const KEY = 'coteau-talking-level-v6';
 
   // ---------- settings ----------
-  const S = { interval: 5, tol: 0.5, rate: 1.0, voice: true, flip: false, off: { p: 0, r: 0 } };
+  const S = { interval: 1, tol: 0.5, rate: 1.0, voice: true, flip: true, off: { p: 0, r: 0 } };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
@@ -299,7 +299,7 @@
   $('save').onclick = () => {
     const blob = new Blob([JSON.stringify({ app: 'coteau-talking-level', version: 1, settings: S }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'talking-level-settings-v5.json';
+    a.href = URL.createObjectURL(blob); a.download = 'talking-level-settings-v6.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
