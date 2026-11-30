@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e1411">
+<title>Coteau Talking Level v2</title>
+<style>
+  :root{
+    --bg:#0e1411; --panel:#18211c; --line:#2b3a31; --txt:#e8f0ea; --dim:#8da093;
+    --ok:#3ddc84; --warn:#ffb347; --bub:#d7f26b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    -webkit-user-select:none;user-select:none;touch-action:manipulation}
+  body{padding:max(12px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom));
+    max-width:520px;margin:0 auto}
+  h1{font-size:15px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:4px 0 8px;display:flex;justify-content:space-between}
+  .edge{text-align:center;font-size:12px;color:var(--dim);letter-spacing:.1em;height:16px}
+  .vialwrap{display:flex;justify-content:center;margin:2px 0}
+  svg{width:min(78vw,340px);height:auto;display:block}
+  .readout{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .card .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+  .card .val{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+  .card .dir{font-size:14px;color:var(--dim);font-weight:500}
+  #guide{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:14px;
+    font-size:22px;font-weight:700;text-align:center;min-height:72px;display:flex;align-items:center;justify-content:center;line-height:1.25}
+  #guide.level{border-color:var(--ok);color:var(--ok)}
+  #guide.warn{border-color:var(--warn);color:var(--warn)}
+  #status{font-size:12px;color:var(--dim);text-align:center;min-height:16px;margin:6px 0}
+  .row{display:flex;gap:10px;margin:10px 0}
+  button{flex:1;font:inherit;font-weight:700;font-size:17px;padding:14px;border-radius:12px;border:1px solid var(--line);
+    background:var(--panel);color:var(--txt)}
+  button.primary{background:var(--ok);color:#06210f;border-color:var(--ok)}
+  button.primary.on{background:#ff6b5e;border-color:#ff6b5e;color:#2a0905}
+  button.sm{font-size:13px;padding:10px;font-weight:600}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0}
+  summary{font-weight:600;font-size:14px;color:var(--dim)}
+  label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;margin:12px 0 4px}
+  label b{font-variant-numeric:tabular-nums;color:var(--txt);min-width:56px;text-align:right}
+  input[type=range]{width:100%;accent-color:var(--ok)}
+  .chk{justify-content:flex-start}
+  .chk input{width:20px;height:20px;accent-color:var(--ok)}
+  .note{font-size:12px;color:var(--dim);line-height:1.4;margin:6px 0 0}
+  #ver{font-weight:400}
+</style>
+</head>
+<body>
+
+<h1><span>Talking Level</span><span id="ver">v2</span></h1>
+
+<div class="edge">▲ TOP OF PHONE = “FRONT”</div>
+<div class="vialwrap">
+<svg viewBox="0 0 300 300" aria-label="Bubble level">
+  <circle cx="150" cy="150" r="140" fill="#101a14" stroke="#2b3a31" stroke-width="4"/>
+  <circle cx="150" cy="150" r="108" fill="none" stroke="#223028" stroke-width="1.5" stroke-dasharray="4 6"/>
+  <circle cx="150" cy="150" r="54"  fill="none" stroke="#223028" stroke-width="1.5" stroke-dasharray="4 6"/>
+  <line x1="150" y1="14" x2="150" y2="286" stroke="#223028" stroke-width="1.5"/>
+  <line x1="14" y1="150" x2="286" y2="150" stroke="#223028" stroke-width="1.5"/>
+  <circle id="target" cx="150" cy="150" r="26" fill="none" stroke="#5b7566" stroke-width="3"/>
+  <circle id="bubble" cx="150" cy="150" r="22" fill="#d7f26b" fill-opacity=".85" stroke="#f3ffc2" stroke-width="2"/>
+</svg>
+</div>
+<div class="edge">BOTTOM = “BACK”</div>
+
+<div class="readout">
+  <div class="card"><div class="lbl">Front / back</div><div class="val" id="pv">–</div><div class="dir" id="pd">&nbsp;</div></div>
+  <div class="card"><div class="lbl">Left / right</div><div class="val" id="rv">–</div><div class="dir" id="rd">&nbsp;</div></div>
+</div>
+
+<div id="guide">Tap Start, then lay the phone flat</div>
+<div id="status"></div>
+
+<div class="row">
+  <button id="go" class="primary">Start</button>
+  <button id="now">Speak now</button>
+</div>
+
+<details>
+  <summary>Settings &amp; calibration</summary>
+
+  <label>Speak every <b id="ivV">5 s</b></label>
+  <input type="range" id="iv" min="2" max="15" step="1">
+
+  <label>Level tolerance ± <b id="tolV">0.5°</b></label>
+  <input type="range" id="tol" min="0.1" max="2" step="0.1">
+
+  <label>Voice speed <b id="rateV">1.0×</b></label>
+  <input type="range" id="rate" min="0.6" max="1.6" step="0.1">
+
+  <label class="chk"><input type="checkbox" id="voice"> Voice on</label>
+  <label class="chk"><input type="checkbox" id="flip"> Reverse wording (say which side to <i>raise</i>)</label>
+  <p class="note">It names one axis at a time, left/right first, then front/back, with no degrees. Default: “tip” means lower the high side. Left edge high → “tip left”; top edge high → “tip front”. Tick the box for the opposite convention.</p>
+
+  <div class="row">
+    <button class="sm" id="zero">Set zero here</button>
+    <button class="sm" id="unzero">Clear zero</button>
+  </div>
+  <p class="note" id="zeroNote"></p>
+  <p class="note">Phone sensors are rarely perfect. Place the phone on a surface you trust to be level (or average two readings with the phone turned 180°), then tap “Set zero here”.</p>
+
+  <div class="row">
+    <button class="sm" id="save">Save JSON</button>
+    <button class="sm" id="load">Load JSON</button>
+    <input type="file" id="file" accept="application/json" hidden>
+  </div>
+</details>
+
+<details>
+  <summary>Test without a sensor</summary>
+  <label>Front/back <b id="tpV">0°</b></label>
+  <input type="range" id="tp" min="-15" max="15" step="0.5" value="0">
+  <label>Left/right <b id="trV">0°</b></label>
+  <input type="range" id="tr" min="-15" max="15" step="0.5" value="0">
+  <p class="note">Positive front/back = top edge high. Positive left/right = left edge high. Moving these overrides the real sensor.</p>
+</details>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const KEY = 'coteau-talking-level-v2';
+
+  // ---------- settings ----------
+  const S = { interval: 5, tol: 0.5, rate: 1.0, voice: true, flip: false, off: { p: 0, r: 0 } };
+  try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+  // ---------- sensor state ----------
+  // Convention (W3C DeviceOrientation, same on iOS + Android):
+  //   beta  > 0  -> top edge raised        => pitch  (+ = top high)
+  //   gamma > 0  -> right edge lowered     => roll   (+ = left high)
+  let raw = { p: 0, r: 0 }, sm = { p: 0, r: 0 };
+  let haveData = false, demo = false, listening = false, running = false;
+  let timer = null, sensorWatch = null;
+
+  function onOri(e) {
+    if (demo || e.beta == null || e.gamma == null) return;
+    raw.p = e.beta;
+    raw.r = e.gamma;
+    if (!haveData) { sm.p = raw.p; sm.r = raw.r; haveData = true; }
+    else { sm.p += 0.1 * (raw.p - sm.p); sm.r += 0.1 * (raw.r - sm.r); }
+  }
+  function listen() {
+    if (listening) return;
+    window.addEventListener('deviceorientation', onOri, true);
+    listening = true;
+  }
+  async function askPermission() {
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === 'function') {   // iOS 13+
+      // Newer Chrome also exposes this and may answer "prompt"; only an explicit denial blocks.
+      try { return (await D.requestPermission()) !== 'denied'; } catch (e) { return true; }
+    }
+    return true;
+  }
+
+  // ---------- math ----------
+  const cur = () => ({ p: sm.p - S.off.p, r: -(sm.r - S.off.r) }); // r: + = left high
+  const notFlat = () => Math.abs(sm.p) > 45 || Math.abs(sm.r) > 45;
+
+  function guidance() {
+    if (!haveData) return { kind: 'warn', text: 'No sensor data yet' };
+    if (notFlat()) return { kind: 'warn', text: 'Place the phone flat, screen up' };
+    const { p, r } = cur();
+    if (Math.hypot(p, r) <= S.tol) return { kind: 'level', text: 'Level' };
+    // "tip" = lower the high side. One axis at a time: left/right first, then front/back.
+    const sgn = S.flip ? -1 : 1;
+    if (Math.abs(r) > S.tol) return { kind: '', text: 'Tip ' + ((r * sgn) > 0 ? 'left' : 'right') };
+    return { kind: '', text: 'Tip ' + ((p * sgn) > 0 ? 'front' : 'back') };
+  }
+
+  // ---------- speech ----------
+  function speak(text) {
+    if (!S.voice || !('speechSynthesis' in window)) return;
+    try {
+      if (speechSynthesis.speaking) speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text.replace('Tip ', 'Tip ') + '.');
+      u.rate = S.rate;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function tick() {
+    const g = guidance();
+    speak(g.text);
+  }
+  function restartTimer() {
+    clearInterval(timer);
+    if (running) timer = setInterval(tick, S.interval * 1000);
+  }
+
+  // ---------- wake lock ----------
+  let wl = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (running && document.visibilityState === 'visible') keepAwake();
+  });
+
+  // ---------- start / stop ----------
+  async function start() {
+    if (!(await askPermission())) {
+      $('status').textContent = 'Motion access was denied. Enable it in browser settings and reload.';
+      return;
+    }
+    listen();
+    running = true;
+    $('go').textContent = 'Stop';
+    $('go').classList.add('on');
+    keepAwake();
+    // Unlock speech inside the user gesture (needed on iOS)
+    if ('speechSynthesis' in window && S.voice) {
+      try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+    }
+    setTimeout(tick, 400);
+    restartTimer();
+    clearTimeout(sensorWatch);
+    sensorWatch = setTimeout(() => {
+      if (!haveData) {
+        $('status').textContent = 'No motion data. Needs a phone, an HTTPS page, and motion access allowed.';
+        speak('No motion sensor data');
+      }
+    }, 3000);
+  }
+  function stop() {
+    running = false;
+    clearInterval(timer);
+    try { speechSynthesis.cancel(); } catch (e) {}
+    try { if (wl) wl.release(); } catch (e) {}
+    $('go').textContent = 'Start';
+    $('go').classList.remove('on');
+  }
+  $('go').onclick = () => running ? stop() : start();
+  $('now').onclick = async () => { if (!listening) { if (await askPermission()) listen(); } tick(); };
+
+  // ---------- render loop ----------
+  const bubble = $('bubble'), target = $('target');
+  function render() {
+    const { p, r } = cur();
+    const K = 108 / 10;            // full-scale = 10 degrees
+    let x = -r * -1 * 0;           // placeholder to keep formulas explicit below
+    // Bubble floats toward the HIGH side: top high -> up, left high -> left.
+    x = -r * K; // r>0 (left high) => x<0 (left)
+    let y = -p * K; // p>0 (top high) => y<0 (up)
+    const m = Math.hypot(x, y), lim = 108;
+    if (m > lim) { x *= lim / m; y *= lim / m; }
+    bubble.setAttribute('cx', 150 + x);
+    bubble.setAttribute('cy', 150 + y);
+
+    const flat = haveData && !notFlat();
+    const g = guidance();
+    const level = flat && g.kind === 'level';
+    bubble.setAttribute('fill', level ? '#3ddc84' : '#d7f26b');
+    target.setAttribute('stroke', level ? '#3ddc84' : '#5b7566');
+
+    if (haveData) {
+      $('pv').textContent = Math.abs(p).toFixed(1) + '°';
+      $('rv').textContent = Math.abs(r).toFixed(1) + '°';
+      $('pd').textContent = Math.abs(p) <= S.tol ? 'level' : (p > 0 ? 'top edge high' : 'bottom edge high');
+      $('rd').textContent = Math.abs(r) <= S.tol ? 'level' : (r > 0 ? 'left edge high' : 'right edge high');
+      const G = $('guide');
+      if (running || demo || haveData) {
+        G.textContent = g.text;
+        G.className = g.kind === 'level' ? 'level' : (g.kind === 'warn' ? 'warn' : '');
+      }
+      if (running) $('status').textContent = 'Speaking every ' + S.interval + ' s';
+    }
+    requestAnimationFrame(render);
+  }
+
+  // ---------- UI wiring ----------
+  function syncUI() {
+    $('iv').value = S.interval;   $('ivV').textContent = S.interval + ' s';
+    $('tol').value = S.tol;       $('tolV').textContent = S.tol.toFixed(1) + '°';
+    $('rate').value = S.rate;     $('rateV').textContent = S.rate.toFixed(1) + '×';
+    $('voice').checked = S.voice; $('flip').checked = S.flip;
+    $('zeroNote').textContent = (S.off.p || S.off.r)
+      ? 'Zero offset: ' + S.off.p.toFixed(2) + '° front/back, ' + S.off.r.toFixed(2) + '° left/right'
+      : 'No zero offset set.';
+  }
+  $('iv').oninput   = e => { S.interval = +e.target.value; persist(); syncUI(); restartTimer(); };
+  $('tol').oninput  = e => { S.tol = +e.target.value; persist(); syncUI(); };
+  $('rate').oninput = e => { S.rate = +e.target.value; persist(); syncUI(); };
+  $('voice').onchange = e => { S.voice = e.target.checked; persist(); if (!S.voice) try { speechSynthesis.cancel(); } catch (x) {} };
+  $('flip').onchange  = e => { S.flip = e.target.checked; persist(); };
+
+  $('zero').onclick = () => {
+    if (!haveData) { $('status').textContent = 'No sensor data to zero against.'; return; }
+    S.off = { p: sm.p, r: sm.r }; persist(); syncUI();
+  };
+  $('unzero').onclick = () => { S.off = { p: 0, r: 0 }; persist(); syncUI(); };
+
+  $('save').onclick = () => {
+    const blob = new Blob([JSON.stringify({ app: 'coteau-talking-level', version: 1, settings: S }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'talking-level-settings-v2.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('load').onclick = () => $('file').click();
+  $('file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.app !== 'coteau-talking-level') throw new Error('wrong file');
+      Object.assign(S, j.settings); persist(); syncUI(); restartTimer();
+    } catch (x) { $('status').textContent = 'Could not read that settings file.'; }
+    e.target.value = '';
+  };
+
+  // Demo sliders
+  function demoSet() {
+    demo = true; haveData = true;
+    const p = +$('tp').value, l = +$('tr').value;
+    raw.p = sm.p = p + S.off.p;
+    raw.r = sm.r = -l + S.off.r;           // l>0 = left high = gamma negative
+    $('tpV').textContent = p + '°'; $('trV').textContent = l + '°';
+  }
+  $('tp').oninput = demoSet; $('tr').oninput = demoSet;
+
+  // Live display where no permission prompt is needed (Android / desktop)
+  syncUI();
+  if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) listen();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
