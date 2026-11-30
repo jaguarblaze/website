@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0e1411">
-<title>Coteau Talking Level v4</title>
+<title>Coteau Talking Level v5</title>
 <style>
   :root{
     --bg:#0e1411; --panel:#18211c; --line:#2b3a31; --txt:#e8f0ea; --dim:#8da093;
@@ -52,9 +52,9 @@
 </head>
 <body>
 
-<h1><span>Talking Level</span><span id="ver">v4</span></h1>
+<h1><span>Talking Level</span><span id="ver">v5</span></h1>
 
-<div class="edge">▲ TOP OF PHONE = “BACK”</div>
+<div class="edge">▲ TOP OF PHONE = “BACKWARDS”</div>
 <div class="vialwrap">
 <svg viewBox="0 0 300 300" aria-label="Bubble level">
   <circle cx="150" cy="150" r="140" fill="#101a14" stroke="#2b3a31" stroke-width="4"/>
@@ -66,10 +66,10 @@
   <circle id="bubble" cx="150" cy="150" r="22" fill="#d7f26b" fill-opacity=".85" stroke="#f3ffc2" stroke-width="2"/>
 </svg>
 </div>
-<div class="edge">BOTTOM = “FRONT”</div>
+<div class="edge">BOTTOM = “FORWARDS”</div>
 
 <div class="readout">
-  <div class="card"><div class="lbl">Back / front</div><div class="val" id="pv">–</div><div class="dir" id="pd">&nbsp;</div></div>
+  <div class="card"><div class="lbl">Backwards / forwards</div><div class="val" id="pv">–</div><div class="dir" id="pd">&nbsp;</div></div>
   <div class="card"><div class="lbl">Left / right</div><div class="val" id="rv">–</div><div class="dir" id="rd">&nbsp;</div></div>
 </div>
 
@@ -95,7 +95,7 @@
 
   <label class="chk"><input type="checkbox" id="voice"> Voice on</label>
   <label class="chk"><input type="checkbox" id="flip"> Reverse wording (say which side to <i>raise</i>)</label>
-  <p class="note">It names one axis at a time, left/right first, then back/front, with no degrees. Default: “tip” means lower the high side. Left edge high → “tip left”; top edge high → “tip front”. Tick the box for the opposite convention.</p>
+  <p class="note">It names one axis at a time, left/right first, then forwards/backwards, with no degrees. Default: “tip” means lower the high side. Left edge high → “tip left”; top edge high → “tip forwards”. Tick the box for the opposite convention.</p>
 
   <div class="row">
     <button class="sm" id="zero">Set zero here</button>
@@ -113,18 +113,18 @@
 
 <details>
   <summary>Test without a sensor</summary>
-  <label>Back/front <b id="tpV">0°</b></label>
+  <label>Backwards/forwards <b id="tpV">0°</b></label>
   <input type="range" id="tp" min="-15" max="15" step="0.5" value="0">
   <label>Left/right <b id="trV">0°</b></label>
   <input type="range" id="tr" min="-15" max="15" step="0.5" value="0">
-  <p class="note">Positive back/front = top edge high. Positive left/right = left edge high. Moving these overrides the real sensor.</p>
+  <p class="note">Positive backwards/forwards = top edge high. Positive left/right = left edge high. Moving these overrides the real sensor.</p>
 </details>
 
 <script>
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const KEY = 'coteau-talking-level-v4';
+  const KEY = 'coteau-talking-level-v5';
 
   // ---------- settings ----------
   const S = { interval: 5, tol: 0.5, rate: 1.0, voice: true, flip: false, off: { p: 0, r: 0 } };
@@ -172,7 +172,7 @@
     // "tip" = lower the high side. One axis at a time: left/right first, then back/front.
     const sgn = S.flip ? -1 : 1;
     if (Math.abs(r) > S.tol) return { kind: '', text: 'Tip ' + ((r * sgn) > 0 ? 'left' : 'right') };
-    return { kind: '', text: 'Tip ' + ((p * sgn) > 0 ? 'front' : 'back') };
+    return { kind: '', text: 'Tip ' + ((p * sgn) > 0 ? 'forwards' : 'backwards') };
   }
 
   // ---------- speech ----------
@@ -281,7 +281,7 @@
     $('rate').value = S.rate;     $('rateV').textContent = S.rate.toFixed(1) + '×';
     $('voice').checked = S.voice; $('flip').checked = S.flip;
     $('zeroNote').textContent = (S.off.p || S.off.r)
-      ? 'Zero offset: ' + S.off.p.toFixed(2) + '° back/front, ' + S.off.r.toFixed(2) + '° left/right'
+      ? 'Zero offset: ' + S.off.p.toFixed(2) + '° forwards/backwards, ' + S.off.r.toFixed(2) + '° left/right'
       : 'No zero offset set.';
   }
   $('iv').oninput   = e => { S.interval = +e.target.value; persist(); syncUI(); restartTimer(); };
@@ -299,7 +299,7 @@
   $('save').onclick = () => {
     const blob = new Blob([JSON.stringify({ app: 'coteau-talking-level', version: 1, settings: S }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'talking-level-settings-v4.json';
+    a.href = URL.createObjectURL(blob); a.download = 'talking-level-settings-v5.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
