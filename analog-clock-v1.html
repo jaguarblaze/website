@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clock</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: #e8eaed; overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg { width: min(80vmin, 640px); height: auto; }
+  #digital { font-size: min(12vmin, 96px); font-variant-numeric: tabular-nums; letter-spacing: .04em; font-weight: 300; }
+  #status { position: fixed; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 12px; opacity: .45; }
+</style>
+</head>
+<body>
+<svg viewBox="-100 -100 200 200" aria-label="Analog clock">
+  <circle r="96" fill="#14181d" stroke="#3a424d" stroke-width="2"/>
+  <g id="ticks"></g>
+  <g id="nums" fill="#e8eaed" font-size="14" text-anchor="middle" dominant-baseline="central"></g>
+  <line id="hour" x1="0" y1="6" x2="0" y2="-45" stroke="#e8eaed" stroke-width="5" stroke-linecap="round"/>
+  <line id="min"  x1="0" y1="8" x2="0" y2="-70" stroke="#e8eaed" stroke-width="3.5" stroke-linecap="round"/>
+  <line id="sec"  x1="0" y1="14" x2="0" y2="-78" stroke="#ff5a4d" stroke-width="1.5" stroke-linecap="round"/>
+  <circle r="4" fill="#ff5a4d"/>
+</svg>
+<div id="digital">--:--:--</div>
+<div id="status"></div>
+
+<script>
+const ticks = document.getElementById('ticks');
+const nums = document.getElementById('nums');
+for (let i = 0; i < 60; i++) {
+  const major = i % 5 === 0;
+  const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  l.setAttribute('y1', -90);
+  l.setAttribute('y2', major ? -82 : -87);
+  l.setAttribute('stroke', major ? '#e8eaed' : '#6b7480');
+  l.setAttribute('stroke-width', major ? 2 : 1);
+  l.setAttribute('transform', `rotate(${i * 6})`);
+  ticks.appendChild(l);
+}
+for (let h = 1; h <= 12; h++) {
+  const a = h * Math.PI / 6;
+  const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  t.setAttribute('x', (Math.sin(a) * 70).toFixed(2));
+  t.setAttribute('y', (-Math.cos(a) * 70).toFixed(2));
+  t.textContent = h;
+  nums.appendChild(t);
+}
+
+const hourEl = document.getElementById('hour');
+const minEl = document.getElementById('min');
+const secEl = document.getElementById('sec');
+const digital = document.getElementById('digital');
+const pad = n => String(n).padStart(2, '0');
+
+function tick() {
+  const d = new Date();
+  const s = d.getSeconds() + d.getMilliseconds() / 1000;
+  const m = d.getMinutes() + s / 60;
+  const h = (d.getHours() % 12) + m / 60;
+  secEl.setAttribute('transform', `rotate(${s * 6})`);
+  minEl.setAttribute('transform', `rotate(${m * 6})`);
+  hourEl.setAttribute('transform', `rotate(${h * 30})`);
+  digital.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// Keep screen awake
+const status = document.getElementById('status');
+let lock = null;
+async function acquire() {
+  if (!('wakeLock' in navigator)) {
+    status.textContent = 'Wake Lock not supported in this browser';
+    return;
+  }
+  try {
+    lock = await navigator.wakeLock.request('screen');
+    status.textContent = 'Screen will stay awake';
+    lock.addEventListener('release', () => { status.textContent = 'Wake lock released — tap to re-enable'; });
+  } catch (e) {
+    status.textContent = 'Wake lock unavailable (' + e.name + ') — tap screen to retry; needs https or localhost';
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') acquire();
+});
+document.addEventListener('click', () => { if (!lock || lock.released) acquire(); });
+acquire();
+</script>
+</body>
+</html>
