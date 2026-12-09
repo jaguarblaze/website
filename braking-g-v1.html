@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0f14">
+<title>Braking G v1</title>
+<style>
+:root{--bg:#0b0f14;--fg:#e8eef5;--dim:#8493a5;--avg:#ffb703;--inst:#5aa9e6;--grid:#223042;--warn:#ff8a80;--btn:#1a2431;--btn2:#26364a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+  font-family:-apple-system,system-ui,"Segoe UI",sans-serif;overscroll-behavior:none;
+  touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#top{flex:0 0 auto;padding:10px 14px 8px;text-align:center}
+#status{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--dim);min-height:18px}
+#big{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;
+  font-weight:700;font-size:clamp(64px,23vw,128px);line-height:1.05;letter-spacing:-0.02em;margin-top:2px}
+#big small{font-size:.28em;color:var(--dim);margin-left:8px;font-weight:500;letter-spacing:0}
+#sub{font-size:13px;color:var(--dim);display:flex;justify-content:center;gap:16px;flex-wrap:wrap}
+#peak{cursor:pointer}
+#msg{font-size:13px;color:var(--dim);min-height:17px;margin-top:4px}
+#ctrl{display:flex;gap:8px;margin-top:8px}
+button,select{flex:1;min-height:46px;border:0;border-radius:12px;background:var(--btn);color:var(--fg);
+  font-size:16px;font-weight:600;font-family:inherit;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center}
+button.primary{background:#2563eb}
+button:active{background:var(--btn2)}
+button:disabled{opacity:.5}
+#graph{flex:1 1 0;min-height:0;position:relative;margin-top:6px}
+#cv{position:absolute;left:0;top:0;width:100%;height:100%}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div id="status"><span id="stL">Not started</span><span id="stR"></span></div>
+    <div id="big"><span id="val">&mdash;</span><small>g</small></div>
+    <div id="sub"><span id="lbl">avg braking g</span><span id="peak" title="Tap to reset peak">peak &mdash;</span></div>
+    <div id="msg">Mount the phone first. Zero only while stopped.</div>
+    <div id="ctrl">
+      <button id="bStart" class="primary">Start</button>
+      <button id="bZero" class="primary hidden">Zero</button>
+      <select id="selW" class="hidden" aria-label="Averaging window">
+        <option value="0.25">0.25 s</option>
+        <option value="0.5">0.5 s</option>
+        <option value="1" selected>1 s</option>
+        <option value="2">2 s</option>
+        <option value="5">5 s</option>
+      </select>
+      <button id="bFlip" class="hidden">Flip &plusmn;</button>
+    </div>
+  </div>
+  <div id="graph"><canvas id="cv"></canvas></div>
+</div>
+
+<script>
+'use strict';
+const G0 = 9.80665;
+
+// ==== CORE START (pure math; tested headlessly) ====
+function fmt3(v){
+  if (!isFinite(v)) return '—';
+  const a = Math.abs(v);
+  if (a < 0.0005) return '0.00';
+  let s = a.toPrecision(3);
+  if (s.indexOf('e') >= 0) s = a.toFixed(3);
+  return (v < 0 ? '−' : '') + s;
+}
+function dot(a,b){ return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function norm(a){ return Math.hypot(a[0], a[1], a[2]); }
+
+// samples: [{ag:[x,y,z], a:[x,y,z]|null}] collected while the car is stopped
+function zeroCalc(samples){
+  const n = samples.length;
+  if (n < 30) return {ok:false, reason:'Not enough motion data. Allow Motion access and try again.'};
+  const m = [0,0,0];
+  for (const s of samples) for (let i=0;i<3;i++) m[i] += s.ag[i]/n;
+  let maxStd = 0;
+  for (let i=0;i<3;i++){
+    let v = 0;
+    for (const s of samples) v += (s.ag[i]-m[i])*(s.ag[i]-m[i]);
+    maxStd = Math.max(maxStd, Math.sqrt(v/n));
+  }
+  if (maxStd > 0.25) return {ok:false, reason:'Phone or car moved. Hold still and zero again.'};
+  const gm = norm(m);
+  if (gm < 7 || gm > 13) return {ok:false, reason:'Unexpected gravity reading. Try again.'};
+  const u = [m[0]/gm, m[1]/gm, m[2]/gm];               // gravity axis (sign-agnostic)
+  const mode = Math.abs(u[2]) > 0.7 ? 'flat' : 'upright';
+  const nom = mode === 'flat' ? [0,1,0] : [0,0,-1];     // flat: top of phone; upright: out the back of the phone
+  const d = dot(nom, u);
+  const f = [nom[0]-d*u[0], nom[1]-d*u[1], nom[2]-d*u[2]];
+  const fn = norm(f);
+  if (fn < 0.3) return {ok:false, reason:'Mount not recognized. Use flat or upright.'};
+  f[0]/=fn; f[1]/=fn; f[2]/=fn;
+  let b = 0, c = 0;
+  for (const s of samples) if (s.a){ b += dot(s.a, f); c++; }
+  const bias = c ? b/c : 0;
+  const tilt = (mode === 'flat' ? Math.acos(Math.min(1,Math.abs(u[2]))) : Math.acos(Math.min(1,Math.abs(u[1])))) * 180/Math.PI;
+  return {ok:true, mode, f, gMeas:m, bias, tilt};
+}
+// braking g in the default sign convention (+ = slowing down)
+function brakeG(ag, a, z){
+  const acc = a ? a : [ag[0]-z.gMeas[0], ag[1]-z.gMeas[1], ag[2]-z.gMeas[2]];
+  return -(dot(acc, z.f) - z.bias) / G0;
+}
+function lowerBound(T, lo, hi, x){
+  while (lo < hi){ const m = (lo+hi) >> 1; if (T[m] < x) lo = m+1; else hi = m; }
+  return lo;
+}
+// C is the prefix-sum array (length T.length+1); mean of samples in (T[i]-W, T[i]]
+function windowMean(T, C, i, W){
+  const j = lowerBound(T, 0, i+1, T[i]-W);
+  return (C[i+1]-C[j]) / (i+1-j);
+}
+// ==== CORE END ====
+
+const $ = id => document.getElementById(id);
+const SPAN = 15;                                   // seconds shown on graph
+const RANGES = [0.2,0.4,0.6,1,1.5,2,3];
+let running=false, gotData=false, z=null, sign=1, W=1, peak=0, ri=1, lp=null, lastT=0;
+let T=[], G=[], L=[], C=[0];
+let zeroBuf=null, wl=null;
+let gpsSpeed=null, gpsT=0, prevFix=null, gpsAgree=0, gpsDis=0;
+
+try{
+  const s = JSON.parse(localStorage.getItem('brakingGv1')||'{}');
+  if (s.sign===-1) sign=-1;
+  if ([0.25,0.5,1,2,5].includes(s.W)) W=s.W;
+}catch(e){}
+$('selW').value = String(W);
+function save(){ try{ localStorage.setItem('brakingGv1', JSON.stringify({sign,W})); }catch(e){} }
+function setMsg(t,bad){ const m=$('msg'); m.textContent = t || ''; m.style.color = bad ? 'var(--warn)' : ''; }
+
+function onMotion(e){
+  const ag = e.accelerationIncludingGravity;
+  if (!ag || ag.x==null || ag.y==null || ag.z==null) return;
+  gotData = true;
+  const agv = [ag.x, ag.y, ag.z];
+  const ac = e.acceleration;
+  const av = (ac && ac.x!=null && ac.y!=null && ac.z!=null) ? [ac.x, ac.y, ac.z] : null;
+  if (zeroBuf) zeroBuf.push({ag:agv, a:av});
+  if (!z) return;
+  const t = performance.now()/1000;
+  const g = brakeG(agv, av, z);
+  if (lp===null) lp = g;
+  else { const dt = Math.min(0.2, Math.max(0, t-lastT)); lp += (1-Math.exp(-dt/0.12))*(g-lp); }
+  lastT = t;
+  T.push(t); G.push(g); L.push(lp); C.push(C[C.length-1]+g);
+  if (T.length > 5000){ T.splice(0,1000); G.splice(0,1000); L.splice(0,1000); C.splice(0,1000); }
+}
+
+async function start(){
+  try{
+    if (typeof DeviceMotionEvent!=='undefined' && typeof DeviceMotionEvent.requestPermission==='function'){
+      const r = await DeviceMotionEvent.requestPermission();
+      if (r!=='granted'){ setMsg('Motion access denied. Reload and tap Allow, or reset this site’s permissions in Safari.',true); return; }
+    }
+  }catch(err){
+    setMsg('Could not get motion access. This page must be opened over HTTPS in Safari.',true);
+    return;
+  }
+  window.addEventListener('devicemotion', onMotion);
+  running = true;
+  $('bStart').classList.add('hidden');
+  ['bZero','selW','bFlip'].forEach(id=>$(id).classList.remove('hidden'));
+  $('stL').textContent = 'Not zeroed';
+  setMsg('Stopped and mounted? Tap Zero.');
+  lockScreen();
+  startGPS();
+  setTimeout(()=>{ if(!gotData) setMsg('No motion data. Needs Safari on an iPhone over HTTPS, with Motion access allowed.',true); }, 2500);
+}
+async function lockScreen(){
+  try{ if ('wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); }catch(e){}
+}
+document.addEventListener('visibilitychange', ()=>{ if (document.visibilityState==='visible' && running) lockScreen(); });
+
+function startGPS(){
+  if (!navigator.geolocation) return;
+  navigator.geolocation.watchPosition(p=>{
+    const sp = p.coords.speed;
+    const tn = performance.now()/1000;
+    if (sp==null || isNaN(sp)) { gpsSpeed=null; return; }
+    gpsSpeed = sp; gpsT = tn;
+    if (prevFix && z && T.length){
+      const dt = tn - prevFix.t;
+      if (dt>0.5 && dt<2.5){
+        const dvdt = (sp-prevFix.v)/dt;
+        const j = lowerBound(T,0,T.length,prevFix.t);
+        const n = T.length - j;
+        if (n>5){
+          const mg = sign*(C[T.length]-C[j])/n;
+          if (Math.abs(dvdt)>0.8 && Math.abs(mg)>0.04){
+            if ((mg>0) === (dvdt<0)) gpsAgree++; else gpsDis++;
+          }
+        }
+      }
+    }
+    prevFix = {t:tn, v:sp};
+  }, ()=>{}, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+}
+
+function doZero(){
+  if (zeroBuf) return;
+  zeroBuf = [];
+  $('bZero').disabled = true; $('bZero').textContent = 'Zeroing…';
+  setMsg('Keep the car still…');
+  setTimeout(()=>{
+    const r = zeroCalc(zeroBuf);
+    zeroBuf = null;
+    $('bZero').disabled = false; $('bZero').textContent = 'Zero';
+    if (!r.ok){ setMsg(r.reason,true); return; }
+    z = r;
+    T=[]; G=[]; L=[]; C=[0]; lp=null; peak=0; gpsAgree=0; gpsDis=0; prevFix=null;
+    $('stL').textContent = (r.mode==='flat' ? 'Flat mount' : 'Upright mount') + ' · tilt ' + r.tilt.toFixed(0) + '°';
+    setMsg('Zeroed. Braking should read positive; if not, tap Flip.');
+  }, 1500);
+}
+
+$('bStart').addEventListener('click', start);
+$('bZero').addEventListener('click', doZero);
+$('selW').addEventListener('change', e=>{ W = parseFloat(e.target.value); save(); peak=0; });
+$('bFlip').addEventListener('click', ()=>{ sign=-sign; peak=0; gpsAgree=0; gpsDis=0; save(); });
+$('peak').addEventListener('click', ()=>{ peak=0; });
+
+// ---- 10 Hz readout ----
+setInterval(()=>{
+  const now = performance.now()/1000;
+  if (gpsSpeed!=null && now-gpsT<4) $('stR').textContent = Math.round(gpsSpeed*2.23694) + ' mph';
+  else $('stR').textContent = running ? 'GPS —' : '';
+  $('lbl').textContent = 'avg braking g · ' + W + ' s window';
+  if (!z || !T.length || now-T[T.length-1] > 1){
+    $('val').textContent = '—';
+    if (z && running && T.length) setMsg('Motion data stopped. Keep this screen open.',true);
+    return;
+  }
+  const avg = sign * windowMean(T, C, T.length-1, W);
+  $('val').textContent = fmt3(avg);
+  if (avg > peak) peak = avg;
+  $('peak').textContent = 'peak ' + fmt3(peak) + ' g';
+  if (gpsDis>=3 && gpsDis > 2*gpsAgree) setMsg('GPS speed disagrees with the direction. Tap Flip.',true);
+  else if (gpsAgree>=3 && gpsAgree > 2*gpsDis && $('msg').textContent.indexOf('Flip')>=0) setMsg('Direction confirmed by GPS.');
+}, 100);
+
+// ---- graph ----
+function draw(){
+  requestAnimationFrame(draw);
+  const cv = $('cv'), box = $('graph');
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width!==Math.round(w*dpr) || cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
+  const c = cv.getContext('2d');
+  c.setTransform(dpr,0,0,dpr,0,0);
+  c.clearRect(0,0,w,h);
+  const pL=46, pR=10, pT=14, pB=22, pw=w-pL-pR, ph=h-pT-pB;
+  if (pw<20 || ph<20) return;
+  const now = performance.now()/1000, t0 = now-SPAN;
+  let i0 = 0, n = T.length;
+  if (z && n){
+    i0 = lowerBound(T,0,n,t0-0.5);
+    let m = 0;
+    for (let k=i0;k<n;k++){ const a=Math.abs(L[k]); if (a>m) m=a; }
+    const need = Math.max(m*1.1, 0.01);
+    let want = RANGES.findIndex(r=>r>=need); if (want<0) want = RANGES.length-1;
+    if (want>ri) ri = want; else if (want<ri && need < RANGES[ri-1]*0.8) ri--;
+  }
+  const yr = RANGES[ri];
+  const X = t => pL + (t-t0)/SPAN*pw;
+  const Y = v => pT + ph*(0.5 - v/(2*yr));
+  c.font = '11px -apple-system,system-ui,sans-serif';
+  c.textBaseline = 'middle'; c.textAlign = 'right';
+  for (let k=-2;k<=2;k++){
+    const v = k*yr/2, y = Y(v);
+    c.strokeStyle = k===0 ? '#4a5f78' : '#223042';
+    c.lineWidth = k===0 ? 1.5 : 1;
+    c.beginPath(); c.moveTo(pL,y); c.lineTo(pL+pw,y); c.stroke();
+    c.fillStyle = '#8493a5';
+    c.fillText(v.toFixed(2).replace(/\.?0+$/,'') || '0', pL-6, y);
+  }
+  c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = '#8493a5';
+  for (let s=0;s<=SPAN;s+=5){
+    const x = X(now-s);
+    c.fillText(s===0 ? 'now' : '−'+s+' s', Math.min(x, pL+pw-10), pT+ph+5);
+  }
+  c.textAlign = 'left'; c.textBaseline = 'top';
+  c.fillText('braking ↑', pL+4, pT+3);
+  c.textBaseline = 'bottom';
+  c.fillText('accelerating ↓', pL+4, pT+ph-3);
+  if (!z || !n){
+    c.fillStyle = '#8493a5'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '15px -apple-system,system-ui,sans-serif';
+    c.fillText(running ? 'Tap Zero while stopped' : 'Tap Start', pL+pw/2, pT+ph/2);
+    return;
+  }
+  c.save();
+  c.beginPath(); c.rect(pL,pT,pw,ph); c.clip();
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(90,169,230,0.75)'; c.lineWidth = 1.2;
+  c.beginPath();
+  for (let k=i0;k<n;k++){ const x=X(T[k]), y=Y(sign*L[k]); if (k===i0) c.moveTo(x,y); else c.lineTo(x,y); }
+  c.stroke();
+  c.strokeStyle = '#ffb703'; c.lineWidth = 2.4;
+  c.beginPath();
+  for (let k=i0;k<n;k++){ const x=X(T[k]), y=Y(sign*windowMean(T,C,k,W)); if (k===i0) c.moveTo(x,y); else c.lineTo(x,y); }
+  c.stroke();
+  c.restore();
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
