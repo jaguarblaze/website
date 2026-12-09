@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b0f14">
-<title>Braking G v1</title>
+<title>Braking G v2</title>
 <style>
 :root{--bg:#0b0f14;--fg:#e8eef5;--dim:#8493a5;--avg:#ffb703;--inst:#5aa9e6;--grid:#223042;--warn:#ff8a80;--btn:#1a2431;--btn2:#26364a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -25,7 +25,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
 #msg{font-size:13px;color:var(--dim);min-height:17px;margin-top:4px}
 #ctrl{display:flex;gap:8px;margin-top:8px}
 button,select{flex:1;min-height:46px;border:0;border-radius:12px;background:var(--btn);color:var(--fg);
-  font-size:16px;font-weight:600;font-family:inherit;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center}
+  font-size:15px;font-weight:600;font-family:inherit;padding:0 4px;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center}
 button.primary{background:#2563eb}
 button:active{background:var(--btn2)}
 button:disabled{opacity:.5}
@@ -51,6 +51,7 @@ button:disabled{opacity:.5}
         <option value="2">2 s</option>
         <option value="5">5 s</option>
       </select>
+      <button id="bGps" class="hidden" aria-pressed="false">GPS off</button>
       <button id="bFlip" class="hidden">Flip &plusmn;</button>
     </div>
   </div>
@@ -124,7 +125,7 @@ const RANGES = [0.2,0.4,0.6,1,1.5,2,3];
 let running=false, gotData=false, z=null, sign=1, W=1, peak=0, ri=1, lp=null, lastT=0;
 let T=[], G=[], L=[], C=[0];
 let zeroBuf=null, wl=null;
-let gpsSpeed=null, gpsT=0, prevFix=null, gpsAgree=0, gpsDis=0;
+let gpsSpeed=null, gpsT=0, prevFix=null, gpsAgree=0, gpsDis=0, gpsWatch=null;
 
 try{
   const s = JSON.parse(localStorage.getItem('brakingGv1')||'{}');
@@ -166,11 +167,10 @@ async function start(){
   window.addEventListener('devicemotion', onMotion);
   running = true;
   $('bStart').classList.add('hidden');
-  ['bZero','selW','bFlip'].forEach(id=>$(id).classList.remove('hidden'));
+  ['bZero','selW','bGps','bFlip'].forEach(id=>$(id).classList.remove('hidden'));
   $('stL').textContent = 'Not zeroed';
   setMsg('Stopped and mounted? Tap Zero.');
   lockScreen();
-  startGPS();
   setTimeout(()=>{ if(!gotData) setMsg('No motion data. Needs Safari on an iPhone over HTTPS, with Motion access allowed.',true); }, 2500);
 }
 async function lockScreen(){
@@ -178,9 +178,10 @@ async function lockScreen(){
 }
 document.addEventListener('visibilitychange', ()=>{ if (document.visibilityState==='visible' && running) lockScreen(); });
 
+// GPS is off by default; location is requested only when the GPS button is pressed.
 function startGPS(){
-  if (!navigator.geolocation) return;
-  navigator.geolocation.watchPosition(p=>{
+  if (!navigator.geolocation){ setMsg('GPS is not available on this device.',true); return; }
+  gpsWatch = navigator.geolocation.watchPosition(p=>{
     const sp = p.coords.speed;
     const tn = performance.now()/1000;
     if (sp==null || isNaN(sp)) { gpsSpeed=null; return; }
@@ -200,8 +201,23 @@ function startGPS(){
       }
     }
     prevFix = {t:tn, v:sp};
-  }, ()=>{}, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+  }, e=>{
+    if (e.code===1){ stopGPS(); setMsg('Location access denied. GPS stays off.',true); }
+  }, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+  setGpsBtn();
 }
+function stopGPS(){
+  if (gpsWatch!==null){ try{ navigator.geolocation.clearWatch(gpsWatch); }catch(e){} }
+  gpsWatch=null; gpsSpeed=null; prevFix=null; gpsAgree=0; gpsDis=0;
+  setGpsBtn();
+}
+function setGpsBtn(){
+  const b=$('bGps'), on=gpsWatch!==null;
+  b.textContent = on ? 'GPS on' : 'GPS off';
+  b.classList.toggle('primary', on);
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+function toggleGPS(){ if (gpsWatch!==null) stopGPS(); else startGPS(); }
 
 function doZero(){
   if (zeroBuf) return;
@@ -223,6 +239,7 @@ function doZero(){
 $('bStart').addEventListener('click', start);
 $('bZero').addEventListener('click', doZero);
 $('selW').addEventListener('change', e=>{ W = parseFloat(e.target.value); save(); peak=0; });
+$('bGps').addEventListener('click', toggleGPS);
 $('bFlip').addEventListener('click', ()=>{ sign=-sign; peak=0; gpsAgree=0; gpsDis=0; save(); });
 $('peak').addEventListener('click', ()=>{ peak=0; });
 
@@ -230,7 +247,7 @@ $('peak').addEventListener('click', ()=>{ peak=0; });
 setInterval(()=>{
   const now = performance.now()/1000;
   if (gpsSpeed!=null && now-gpsT<4) $('stR').textContent = Math.round(gpsSpeed*2.23694) + ' mph';
-  else $('stR').textContent = running ? 'GPS —' : '';
+  else $('stR').textContent = !running ? '' : (gpsWatch===null ? 'GPS off' : 'GPS…');
   $('lbl').textContent = 'avg braking g · ' + W + ' s window';
   if (!z || !T.length || now-T[T.length-1] > 1){
     $('val').textContent = '—';
