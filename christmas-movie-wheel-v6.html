@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Christmas Movie Wheel</title>
-<meta name="claude:search" content="A spinning prize-wheel that randomly picks a Christmas movie to watch, in the style of Picker Wheel. Spin the festive wheel, see the winner pop up, tick movies on or off, add your own titles, and review a history of past picks. Sliders set how fast the wheel spins and how long the spin lasts, for extra suspense. Rating chips (G, PG, PG-13, R) switch whole groups of movies on or off. Dark red-and-green holiday look; works on phone and desktop.">
+<meta name="claude:search" content="A spinning prize-wheel that randomly picks a Christmas movie to watch, in the style of Picker Wheel. Spin the festive wheel, see the winner pop up, tick movies on or off, add your own titles, and review a history of past picks. A slider sets the total spin time: the wheel starts very fast, then coasts down with friction until the pointer clicks slowly to a stop. Rating chips (G, PG, PG-13, R) switch whole groups of movies on or off. Dark red-and-green holiday look; works on phone and desktop.">
 <style>
 :root{--bg:#0f1a14;--bg2:#16261d;--card:#1b2f24;--line:#2d4a3a;--ink:#f4efe6;--mute:#a9bdb0;--red:#c0353d;--green:#2f8f5b;--gold:#e8c46a}
 *{box-sizing:border-box}
@@ -38,7 +38,7 @@ canvas{width:100%;height:100%;display:block;border-radius:50%;cursor:pointer;tou
 .hub:disabled{filter:grayscale(.5);cursor:default}
 .opts{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;color:var(--mute);font-size:14px}
 .opts label{display:flex;align-items:center;gap:6px;cursor:pointer}
-.dur{width:100%;justify-content:center}.dur input{width:min(260px,55vw);accent-color:var(--gold)}.dur b{color:var(--gold);min-width:5.2em}
+.dur{width:100%;justify-content:center}.dur input{width:min(260px,55vw);accent-color:var(--gold)}.dur b{color:var(--gold);min-width:3.2em}
 </style>
   <div class="wrap" id="wrap">
     <div class="ptr" id="ptr"></div>
@@ -48,8 +48,7 @@ canvas{width:100%;height:100%;display:block;border-radius:50%;cursor:pointer;tou
   <div class="opts">
     <label><input type="checkbox" id="optRemove"> Remove winner after each spin</label>
     <label><input type="checkbox" id="optMute"> Mute sounds</label>
-    <label class="dur">Spin time <input type="range" id="optDur" min="2" max="30" step="1" aria-label="Spin time in seconds"> <b id="durVal"></b></label>
-    <label class="dur">Wheel speed <input type="range" id="optSpd" min="0.5" max="10" step="0.5" aria-label="Wheel speed in turns per second"> <b id="spdVal"></b></label>
+    <label class="dur">Total spin time <input type="range" id="optDur" min="3" max="30" step="1" aria-label="Total spin time in seconds"> <b id="durVal"></b></label>
   </div>
 </section>
 
@@ -159,12 +158,12 @@ var KEY='christmasWheelV1';
 var PAL=['#b3262d','#1f6b43','#d9a441','#7d1a22','#2f8f5b'];
 var TXT=['#fff','#fff','#2a1a05','#fff','#fff'];
 
-var S={items:DEFAULT.map(function(t){return{t:t,on:true,r:rOf(t)}}),history:[],removeWinner:false,mute:false,dur:6,speed:4.5};
+var S={items:DEFAULT.map(function(t){return{t:t,on:true,r:rOf(t)}}),history:[],removeWinner:false,mute:false,dur:8};
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{var r=localStorage.getItem(KEY);if(!r)return;var p=JSON.parse(r);
   if(p&&Array.isArray(p.items)&&p.items.length){S.items=p.items.filter(function(x){return x&&typeof x.t==='string'}).map(function(x){return{t:x.t,on:x.on!==false,r:fixR(x.r,x.t)}});}
   if(p&&Array.isArray(p.history))S.history=p.history.slice(0,50);
-  S.removeWinner=!!p.removeWinner;S.mute=!!p.mute;if(typeof p.dur==='number'&&p.dur>=2&&p.dur<=30)S.dur=p.dur;if(typeof p.speed==='number'&&p.speed>=0.5&&p.speed<=10)S.speed=p.speed;}catch(e){}}
+  S.removeWinner=!!p.removeWinner;S.mute=!!p.mute;if(typeof p.dur==='number'&&p.dur>=3&&p.dur<=30)S.dur=p.dur;}catch(e){}}
 load();
 
 var $=function(id){return document.getElementById(id)};
@@ -226,24 +225,42 @@ function audio(){if(S.mute)return null;try{if(!AC)AC=new (window.AudioContext||w
 function tone(f,d,type,g,when){var c=audio();if(!c)return;try{var o=c.createOscillator(),v=c.createGain(),t=c.currentTime+(when||0);
   o.type=type||'square';o.frequency.value=f;v.gain.setValueAtTime(g||.03,t);v.gain.exponentialRampToValueAtTime(.0001,t+d);
   o.connect(v);v.connect(c.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
-function tick(){tone(950,.03,'square',.025)}
+function tick(slow){tone(slow?640:950,slow?.06:.03,slow?'triangle':'square',slow?.1:.025)}
 function fanfare(){[523,659,784,1047].forEach(function(f,i){tone(f,.25,'triangle',.08,i*.12)})}
 
 /* ---------- spin ---------- */
+function kick(fast){
+  ptr.style.transition='none';ptr.style.transform='rotate('+(fast?-12:-28)+'deg)';void ptr.offsetWidth;
+  ptr.style.transition=fast?'transform .05s':'transform .25s cubic-bezier(.2,.8,.3,1)';ptr.style.transform='rotate(0deg)';
+}
+/* Spin physics: phase 1 = fast start (~7 turns/s) decaying exponentially like friction/inertia;
+   phase 2 = slow constant-deceleration crawl (~2.4 clicks/s -> 0) so the pointer clicks slowly to a stop.
+   Total time = the slider. The landing spot is picked uniformly at random, away from slice edges. */
 function spin(){
   if(spinning)return;var n=active().length;if(!n)return;
   audio();closeModal();
   spinning=true;spinBtn.disabled=true;
-  var from=rot;
-  var dur=reduce?1200:S.dur*1000*(0.92+Math.random()*0.16),t0=performance.now(),last=idxAtPointer();
-  // peak speed under the ease-out is 4*total/dur, so total turns = speed*dur/4; landing spot stays uniformly random
-  var TAU=Math.PI*2,nominal=S.speed*dur/1000/4*TAU,land=Math.random()*TAU,total=land+TAU*Math.round((nominal-land)/TAU);if(total<0.3)total+=TAU;
+  var TAU=Math.PI*2,a=TAU/n,from=rot,T=reduce?1.5:S.dur,T1=T*0.58,T2=T-T1;
+  var w0=7*TAU,w1=Math.min(2.4/n*TAU,0.6*TAU),tail=w1*T2/2,A=0,tries=0,fr;
+  var nominal=(w0-w1)*T1/Math.log(w0/w1)+tail;
+  do{
+    var land=Math.random()*TAU;
+    A=land+TAU*Math.round((nominal-land)/TAU);
+    while(A-tail<2*TAU)A+=TAU;
+    var f=((1.5*Math.PI-(from+A))%TAU+TAU)%TAU/a;fr=f-Math.floor(f);
+  }while((fr<.12||fr>.88)&&++tries<12);
+  var A1=A-tail,lo=0.05,hi=60,i;
+  for(i=0;i<60;i++){var m=(lo+hi)/2,ve=A1*m*Math.exp(-m)/(T1*(1-Math.exp(-m)));if(ve>w1)lo=m;else hi=m}
+  var k=lo;
+  function pos(t){if(t<T1)return A1*(1-Math.exp(-k*t/T1))/(1-Math.exp(-k));var q=t-T1;return A1+w1*q-0.5*(w1/T2)*q*q}
+  var t0=performance.now(),last=idxAtPointer(),pr=rot,pt=t0;
   function frame(now){
-    var t=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-t,4);
-    rot=from+total*e;draw();
+    var t=(now-t0)/1000,fin=t>=T;
+    rot=from+(fin?A:pos(t));draw();
     var cur=idxAtPointer();
-    if(cur!==last){last=cur;tick();ptr.style.transform='rotate(-16deg)';setTimeout(function(){ptr.style.transform=''},55)}
-    if(t<1)requestAnimationFrame(frame);else done();
+    if(cur!==last){var cps=Math.abs(rot-pr)/Math.max(.001,(now-pt)/1000)/TAU*n;last=cur;tick(cps<14);kick(cps>=14)}
+    pr=rot;pt=now;
+    if(!fin)requestAnimationFrame(frame);else done();
   }
   requestAnimationFrame(frame);
 }
@@ -331,9 +348,6 @@ $('optRemove').addEventListener('change',function(){S.removeWinner=this.checked;
 function durLabel(){var d=S.dur;$('durVal').textContent=d+'s'+(d<=3?' ⚡':d>=15?' 😱':'')}
 $('optDur').value=S.dur;durLabel();
 $('optDur').addEventListener('input',function(){S.dur=+this.value;durLabel();save()});
-function spdLabel(){var v=S.speed;$('spdVal').textContent=v.toFixed(1)+' rev/s'+(v<=1.5?' 🐢':v>=8?' 🚀':'')}
-$('optSpd').value=S.speed;spdLabel();
-$('optSpd').addEventListener('input',function(){S.speed=+this.value;spdLabel();save()});
 $('optMute').addEventListener('change',function(){S.mute=this.checked;save()});
 $('search').addEventListener('input',renderList);
 function addMovie(){var v=$('addIn').value.trim();if(!v||spinning)return;
