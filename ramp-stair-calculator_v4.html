@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ramp and Stair Calculator v4</title>
+<meta name="claude:search" content="A ramp and stair calculator. Enter rise and run, choose a standard (IRC, ADA, IBC or OSHA), and see slope, riser and tread sizes, landings and code checks with a side-view drawing. Also a stair stringer and ramp slope calculator.">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1c2024;--mute:#5d656e;--line:#d9d6cf;--acc:#1f5f8b;--ok:#1d7a46;--warn:#96620a;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2125;--ink:#e8e6e1;--mute:#9aa3ab;--line:#353b41;--acc:#7cc0ee;--ok:#5fca8a;--warn:#e5ae4a;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;padding:16px}
+main{max-width:980px;margin:auto}h1{margin:0 0 4px;font-size:1.5rem}h2{font-size:1.1rem;margin:0 0 8px}p{margin:4px 0}.m{color:var(--mute);font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+label{display:block;font-size:.82rem;color:var(--mute)}input,select,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px;width:100%}
+input[type=checkbox]{width:auto}button{width:auto;cursor:pointer}
+table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+ul{list-style:none;padding:0;margin:10px 0 0}li{padding:3px 0}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+svg{width:100%;height:auto;margin-top:8px;display:block}
+svg text{fill:var(--ink);font:11px system-ui,sans-serif}.body{fill:var(--acc);fill-opacity:.15;stroke:var(--acc);stroke-width:1.5}
+.dim{stroke:var(--mute);stroke-width:1;fill:none}.ext{stroke:var(--mute);stroke-width:.6;stroke-dasharray:2 3}
+.land{stroke:var(--warn);stroke-width:6}.zone{fill:var(--warn);fill-opacity:.22}svg text.lt{fill:var(--warn);font-weight:700}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.tabs{display:none;gap:8px;margin-top:12px}.tabs button{flex:1}.tabs button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:700}
+@media(max-width:719px){.two{grid-template-columns:minmax(0,1fr)}.tabs{display:flex}
+.two[data-tab=ramp]>.stairs,.two[data-tab=stairs]>.rampc{display:none}}
+</style>
+</head>
+<body><main>
+<h1>Ramp &amp; Stair Calculator</h1>
+<p class="m">Geometry checks only, not structural design. Your local authority's adopted code and amendments govern.</p>
+<div class="card"><div class="g">
+<label>Total rise (vertical)<input id="rise" value="30&quot;"></label>
+<label>Available horizontal run (optional)<input id="run" value="" placeholder="e.g. 20' 6&quot;"></label>
+<label>Standard<select id="std"><option value="irc">Home: IRC 2021/2024</option><option value="ada">Accessible: ADA 2010</option><option value="ibc">Commercial: IBC</option><option value="osha">Workplace: OSHA 1910.25</option></select></label>
+</div>
+<p class="m">Accepts 30, 30", 2' 6", 7 3/4", or 2.5'. A bare number means inches.</p></div>
+<div class="tabs" role="group" aria-label="Show calculation"><button type="button" id="tab-ramp">Ramp</button><button type="button" id="tab-stairs">Stairs</button></div>
+<div class="two" id="two">
+<section class="card rampc"><h2>Ramp</h2><div class="g">
+<label>Design slope<select id="mode"><option value="rec">Recommended maximum</option><option value="fit">Fit my available run</option><option value="custom">Custom</option></select></label>
+<label id="slopelab">Custom slope<input id="slope" value="1:14" placeholder="1:14, 7%, or 4deg"></label>
+<label id="irclab">IRC: serves the required exit door?<select id="egress"><option value="1">Yes (1:12 max)</option><option value="0">No (1:8 max)</option></select></label>
+</div>
+<p><label><input type="checkbox" id="inc" checked> Available run must also fit the landings</label></p>
+<div id="ramp"></div></section>
+<section class="card stairs"><h2>Stairs</h2><div class="g">
+<label>Number of risers (blank = auto)<input id="n" inputmode="numeric"></label>
+<label>Tread depth (blank = auto)<input id="tread"></label>
+</div><div id="stair"></div></section>
+</div>
+<div class="card"><button id="save">Show JSON</button> <button id="load">Load JSON</button>
+<p class="m">Save: show the JSON and copy it into a file. Load: paste it below and press Load.</p>
+<textarea id="json" rows="3" style="width:100%;background:var(--bg);color:var(--ink)"></textarea></div>
+<div class="card m"><b>Sources.</b> <a href="https://www.access-board.gov/ada/chapter/ch05/">ADA ch. 5 (stairs, handrails)</a> · <a href="https://www.access-board.gov/ada/guides/chapter-4-ramps-and-curb-ramps/">ADA ramp guide</a> · <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.25">OSHA 1910.25</a> · IRC R311.7 and R311.8. IBC values (§1011, §1012) and several secondary dimensions come from general knowledge and were not re-checked: verify before building. The "comfort" test 2R + T ≈ 24–25 in. is Blondel's rule of thumb, not code.</div>
+</main>
+<script>
+const S={
+irc:{name:"IRC",rmax:7.75,rmin:0,tmin:10,flight:151,land:36,width:36,head:80,hand:"34–38 in; needed at 4+ risers",rl:36,rrise:Infinity,rland:36},
+ada:{name:"ADA",rmax:7,rmin:4,tmin:11,flight:Infinity,land:48,width:null,head:80,hand:"34–38 in, both sides, with extensions",rrise:30,rland:60,rwidth:36},
+ibc:{name:"IBC",rmax:7,rmin:4,tmin:11,flight:144,land:48,width:44,head:80,hand:"34–38 in, both sides typical",rrise:30,rland:60,rwidth:36},
+osha:{name:"OSHA",rmax:9.5,rmin:0,tmin:9.5,flight:144,land:30,width:22,head:80,hand:"per 1910.28 / 1910.29",rrise:30,rland:60,rwidth:36}};
+const $=i=>document.getElementById(i),deg=r=>r*180/Math.PI;
+function len(s){s=(s||"").trim().replace(/[’′]/g,"'").replace(/[”″]/g,'"');if(!s)return null;
+ const m=s.match(/^(?:(\d+(?:\.\d+)?)\s*(?:'|ft)\s*-?\s*)?(?:(\d+(?:\.\d+)?)?(?:(?:^|[\s-]+)?(\d+)\/(\d+))?\s*(?:"|in)?)?$/);
+ if(!m||(!m[1]&&!m[2]&&!m[3]))return NaN;
+ return (+m[1]||0)*12+(+m[2]||0)+(m[3]?m[3]/m[4]:0)}
+function fmt(x){let t=Math.round(x*16),ft=Math.floor(t/192);t-=ft*192;let i=Math.floor(t/16),n=t%16,d=16;while(n&&n%2==0){n/=2;d/=2}
+ const inch=(i||!n?i:"")+(n?(i?" ":"")+n+"/"+d:"")+'"';return ft?ft+"' "+inch:inch}
+function ratio(s){s=(s||"").trim().toLowerCase();let m;
+ if(m=s.match(/^1\s*(?::|in)\s*([\d.]+)$/))return +m[1];
+ if(m=s.match(/^([\d.]+)\s*%$/))return 100/m[1];
+ if(m=s.match(/^([\d.]+)\s*(deg|°)$/))return m[1]<90?1/Math.tan(m[1]*Math.PI/180):NaN;
+ return NaN}
+const rows=a=>"<table>"+a.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")+"</table>";
+const list=a=>"<ul>"+a.map(([c,t])=>`<li class="${c}">${c=="ok"?"✓":c=="warn"?"!":"✕"} ${t}</li>`).join("")+"</ul>";
+const ln=(c,a,b,d,e)=>`<line class="${c}" x1="${a}" y1="${b}" x2="${d}" y2="${e}"/>`;
+const tx=(x,y,t,a="middle",c="",rot)=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${a}"${rot?` transform="rotate(-90 ${x} ${y})"`:""}>${t.replace(/"/g,"&quot;")}</text>`;
+const hdim=(a,b,y,t,c)=>ln("dim",a,y,b,y)+ln("dim",a,y-4,a,y+4)+ln("dim",b,y-4,b,y+4)+tx((a+b)/2,y+13,t,"middle",c);
+const vdim=(y1,y2,x,t)=>ln("dim",x,y1,x,y2)+ln("dim",x-4,y1,x+4,y1)+ln("dim",x-4,y2,x+4,y2)+tx(x+13,(y1+y2)/2,t,"middle","",true);
+const svg=(W,H,body,label)=>`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${body}</svg><p class="m">${label} (to scale).${body.includes('class="zone"')?" Orange marks landings.":""}</p>`;
+const sl=x=>{const v=+x.toFixed(1);return v>x+1e-6&&Number.isInteger(v)?+(Math.floor(x*100)/100).toFixed(2):v};
+function drawRamp(segs,slopeRun,rise,L,x){const total=slopeRun+(segs+1)*L,k=390/total,X=v=>20+v*k,base=40+rise*k,Y=v=>base-v*k;
+ let pts=`${X(0)},${base} `,marks="",dims="",at=0,h=0;
+ for(let i=0;i<=segs;i++){const a=X(at),b=X(at+L),y=Y(h);pts+=`${a},${y} ${b},${y} `;
+  marks+=`<rect class="zone" x="${a}" y="${y}" width="${b-a}" height="${base-y}"/>`+ln("land",a,y,b,y)+tx((a+b)/2,y-9,segs>3?"L":"Landing","middle","lt");
+  dims+=ln("ext",a,y,a,base+8)+ln("ext",b,y,b,base+8)+hdim(a,b,base+12,fmt(L),"lt");at+=L;
+  if(i<segs){const run=slopeRun/segs,mid=X(at+run/2);dims+=hdim(X(at),X(at+run),base+36,fmt(run));
+   if(i==0)marks+=tx(mid,Y(h+rise/segs/2)-20,`slope 1:${sl(x)}`);at+=run;h+=rise/segs}}
+ pts+=`${X(total)},${base}`;
+ dims+=hdim(X(0),X(total),base+62,`${fmt(total)} overall`)+vdim(Y(rise),base,X(total)+14,`${fmt(rise)} rise`);
+ return svg(450,base+84,`<polygon class="body" points="${pts}"/>${marks}${dims}`,"Ramp side view"+(segs>1?`, ${fmt(rise/segs)} rise per segment`:""))}
+function drawStair(n,flights,R,T,land,rise,going,stub){const k=Math.min(280/(going+stub),260/rise),X=v=>100+v*k,base=45+rise*k,Y=v=>base-v*k;
+ let x=0,y=0,pts=`${X(0)},${base} `,marks="",dims="";const per=Math.floor(n/flights),extra=n%flights,put=()=>pts+=`${X(x)},${Y(y)} `;
+ for(let f=0;f<flights;f++){const c=per+(f<extra?1:0);for(let i=0;i<c;i++){y+=R;put();if(i<c-1){x+=T;put()}}
+  if(f<flights-1){const a=X(x),b=X(x+land),t=Y(y);x+=land;put();
+   marks+=`<rect class="zone" x="${a}" y="${t}" width="${b-a}" height="${base-t}"/>`+ln("land",a,t,b,t)+tx((a+b)/2,t-9,"Landing","middle","lt");
+   dims+=ln("ext",a,t,a,base+8)+ln("ext",b,t,b,base+8)+hdim(a,b,base+12,fmt(land),"lt")}}
+ x+=stub;put();pts+=`${X(x)},${base}`;
+ const right=X(x)+14;
+ dims+=ln("ext",X(going),base,X(going),base+44);
+ if(going)dims+=hdim(X(0),X(going),base+38,`${fmt(going)} total run`);
+ dims+=vdim(Y(rise),base,right,`${fmt(rise)} total rise`);
+ dims+=ln("dim",88,Y(R/2),X(0),Y(R/2))+tx(84,Y(R/2)-2,"riser (typ.)","end")+tx(84,Y(R/2)+11,fmt(R),"end");
+ if(T&&n>flights){const mx=X(T/2),ty=Y(R),ly=Math.max(24,ty-55);dims+=ln("dim",mx,ty,60,ly+16)+tx(8,ly,"tread (typ.)","start")+tx(8,ly+13,fmt(T),"start")}
+ return svg(Math.max(right+30,240),base+60,`<polygon class="body" points="${pts}"/>${marks}${dims}`,"Stair side view with part of the upper floor")}
+function ramp(rise,run,k){const s=S[$("std").value],irc=$("std").value=="irc";
+ const limit=irc&&$("egress").value=="0"?8:12;
+ const mode=$("mode").value,inc=$("inc").checked;
+ let segs=Math.max(1,Math.ceil(rise/s.rrise-1e-9));
+ const lands=n=>(n+1)*s.rland;
+ let x;
+ if(mode=="rec")x=limit;
+ else if(mode=="custom"){x=ratio($("slope").value);if(!(x>0))return list([["bad","Enter the slope as 1:14, 7%, or 4deg."]])}
+ else{if(!run)return list([["bad","Enter an available run to fit."]]);const avail=run-(inc?lands(segs):0);
+  if(avail<=0)return list([["bad",`The landings alone need ${fmt(lands(segs))}. It will not fit in a straight line.`]]);x=avail/rise}
+ const slopeRun=rise*x,total=slopeRun+lands(segs),a=Math.atan(1/x),c=[];
+ if(x<limit-1e-6)c.push(["bad",`1:${sl(x)} is steeper than ${$("std").value=="osha"?"the ADA guide value":"the "+s.name+" maximum"} of 1:${limit}. Lengthen it to ${fmt(rise*limit)} of sloped run.`]);
+ else c.push(["ok",`Slope is within ${s.name}${$("std").value=="osha"?" (ramp figures here are borrowed from ADA; no OSHA ramp limit was verified)":""}.`]);
+ if(x>=limit&&x<16)c.push(["warn","Legal does not mean easy. 1:16 to 1:20 is kinder for manual wheelchairs, ice and snow."]);
+ if(x>=20)c.push(["ok","1:20 or flatter is generally treated as a walkway rather than a ramp."]);
+ if(run){const need=inc?total:slopeRun;if(need>run+.06)c.push(["bad",`Needs ${fmt(need)}; you have ${fmt(run)}. Short by ${fmt(need-run)}. Consider a switchback, not a steeper slope.`]);else c.push(["ok",`Fits, with ${fmt(Math.max(0,run-need))} to spare.`])}
+ const hand=irc?x<12-1e-6:rise>6&&x<20;
+ return rows([["Slope",`1:${sl(x)} · ${(100/x).toFixed(1)}% · ${deg(a).toFixed(1)}°`],["Sloped run (horizontal)",fmt(slopeRun)],["Walking surface length",fmt(Math.hypot(slopeRun,rise))],
+  ["Ramp segments",`${segs} at ${fmt(rise/segs)} rise each`],["Landings",`${segs+1} × ${fmt(s.rland)} min length`],["Straight-line footprint",fmt(total)],
+  ["Width",irc?"36\" recommended":"36\" clear minimum"],["Handrails",hand?(irc?"At least one side":"Both sides")+", 34–38 in":"Not required by slope/rise rule"]])+list(c)+drawRamp(segs,slopeRun,rise,s.rland,x)}
+
+function stair(rise,run){const s=S[$("std").value],c=[];
+ let n=$("n").value.trim()?Number($("n").value):Math.ceil(rise/s.rmax-1e-9);
+ if(!(Number.isInteger(n)&&n>=1&&n<=200))return list([["bad","Risers must be a whole number from 1 to 200."]]);
+ const R=rise/n,T0=len($("tread").value);if(Number.isNaN(T0))return list([["bad","Tread depth not understood."]]);
+ const flights=Math.max(1,Math.ceil(n/Math.max(1,Math.floor(s.flight/R+1e-9)))),lands=flights-1;
+ if(flights>n)return list([["bad","Too few risers for the flights this height needs."]]);
+ const treads=n-flights,comfy=Math.max(s.tmin,24.5-2*R);
+ let T=T0,why="your value";
+ if(T==null){const fit=run&&treads?(run-lands*s.land)/treads:null;
+  if(fit!=null&&fit>=s.tmin&&2*R+fit<=26){T=fit;why="fills your run"}else{T=comfy;why="comfort rule"}}
+ const going=treads*T+lands*s.land,a=treads?deg(Math.atan(R/T)):null;
+ if(R>s.rmax+1e-6)c.push(["bad",`Riser ${fmt(R)} exceeds the ${fmt(s.rmax)} maximum. Use at least ${Math.ceil(rise/s.rmax)} risers.`]);else if(R<s.rmin)c.push(["bad",`Riser ${fmt(R)} is under the ${fmt(s.rmin)} minimum. Use fewer risers or a ramp.`]);else c.push(["ok","Riser height complies."]);
+ if(treads){if(T<s.tmin-1e-6)c.push(["bad",`Tread ${fmt(T)} is under the ${fmt(s.tmin)} minimum.`]);else c.push(["ok","Tread depth complies."]);
+  if($("std").value=="osha"&&(a<30||a>50))c.push(["bad",`${a.toFixed(1)}° is outside OSHA's 30–50° range for standard stairs.`]);
+  if(a>38&&$("std").value!="osha")c.push(["warn","Steep. About 30–35° is comfortable for most people."]);
+  const b=2*R+T;c.push([b>=24&&b<=26?"ok":"warn",`2R + T = ${b.toFixed(1)}" (comfort range about 24–26").`])}
+ if(run&&treads){if(going>run+.06)c.push(["bad",`Needs ${fmt(going)} of run; short by ${fmt(going-run)}. A turn with a landing is safer than shrinking treads below minimum.`]);else c.push(["ok",`Fits, with ${fmt(Math.max(0,run-going))} to spare.`])}
+ if(lands)c.push(["warn",`Height exceeds one flight (${fmt(s.flight)}): ${lands} intermediate landing(s) included.`]);
+ return rows([["Risers",`${n} at ${fmt(R)} (${R.toFixed(3)}")`],["Treads",treads?`${treads} at ${fmt(T)} (${why})`:"none (single step)"],["Total run",fmt(going)],["Angle",a?a.toFixed(1)+"°":"—"],
+  ["Stringer slope length (all flights)",treads?fmt(Math.hypot(T,R)*treads):"—"],["Max variation in flight",$("std").value=="osha"?"uniform":"3/8\""],["Headroom minimum",fmt(s.head)],["Minimum width",s.width?s.width+'"':"set by building code"],["Handrail",s.hand]])
+  +list(c)+drawStair(n,flights,R,treads?T:0,s.land,rise,going,s.tmin)+`<p class="m">Riser excludes finish-floor changes. Allow for flooring thickness and tread thickness when cutting stringers.</p>`}
+
+function go(){const rise=len($("rise").value),run=len($("run").value);
+ $("slopelab").style.display=$("mode").value=="custom"?"":"none";
+ $("irclab").style.display=$("std").value=="irc"?"":"none";
+ let e=!(rise>0&&rise<=2400)?"Enter a rise, such as 30\" or 2' 6\".":Number.isNaN(run)||(run!=null&&!(run>0))?"Run not understood.":"";
+ if(e){$("ramp").innerHTML=$("stair").innerHTML=list([["bad",e]]);return}
+ $("ramp").innerHTML=ramp(rise,run);$("stair").innerHTML=stair(rise,run)}
+const F=["rise","run","std","mode","slope","egress","inc","n","tread"];
+let tab="ramp";
+function show(t){tab=t=="stairs"?"stairs":"ramp";$("two").setAttribute("data-tab",tab);["ramp","stairs"].forEach(n=>$("tab-"+n).setAttribute("aria-pressed",n==tab))}
+["ramp","stairs"].forEach(n=>$("tab-"+n).onclick=()=>show(n));
+const state=()=>({...Object.fromEntries(F.map(i=>[i,i=="inc"?$(i).checked:$(i).value])),tab});
+function apply(d){F.forEach(i=>{if(i in d){if(i=="inc")$(i).checked=!!d[i];else $(i).value=d[i]}});show(d.tab||tab);go()}
+F.forEach(i=>$(i).addEventListener("input",go));
+$("save").onclick=()=>{$("json").value=JSON.stringify(state())};
+$("load").onclick=()=>{try{apply(JSON.parse($("json").value))}catch(e){$("json").value="Not valid JSON."}};
+const h=window.claude?.hot;h?.snapshot?.(state);h?.ready?h.ready(d=>apply(d||{})):apply(h?.data||{});
+</script>
+</body></html>
