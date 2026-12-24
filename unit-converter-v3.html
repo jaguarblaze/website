@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Unit Converter</title>
+<style>
+  :root {
+    --bg: #e9ebe6;
+    --card: #f7f8f5;
+    --ink: #1c2b30;
+    --muted: #5d6b6f;
+    --line: #c9cec6;
+    --accent: #d9560b;
+    --accent-ink: #ffffff;
+    --field: #ffffff;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141b1e; --card: #1d272b; --ink: #e8ece9; --muted: #93a2a6;
+      --line: #334247; --accent: #ff7a2e; --accent-ink: #1a1007; --field: #121a1d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141b1e; --card: #1d272b; --ink: #e8ece9; --muted: #93a2a6;
+    --line: #334247; --accent: #ff7a2e; --accent-ink: #1a1007; --field: #121a1d;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    -webkit-text-size-adjust: 100%;
+    padding: 16px 14px 28px;
+  }
+  main { max-width: 520px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 14px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .clear {
+    font: inherit; font-size: 15px; color: var(--muted); background: none; border: 0;
+    padding: 8px 4px; cursor: pointer;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 12px 14px; margin-bottom: 12px;
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; min-height: 30px; }
+  .card-title { font-size: 15px; font-weight: 600; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { position: relative; }
+  .field input {
+    width: 100%; height: 58px; font: inherit; font-size: 22px; font-weight: 600;
+    font-variant-numeric: tabular-nums; color: var(--ink); background: var(--field);
+    border: 1.5px solid var(--line); border-radius: 10px;
+    padding: 14px 56px 0 12px; outline: none; appearance: none; -webkit-appearance: none;
+    min-width: 0;
+  }
+  .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .field label {
+    position: absolute; left: 12px; top: 7px; font-size: 12px; color: var(--muted); pointer-events: none;
+  }
+  .field .unit {
+    position: absolute; right: 12px; bottom: 11px; font-size: 16px; font-weight: 600; color: var(--accent);
+    pointer-events: none;
+  }
+  .sign {
+    position: absolute; right: 8px; top: 6px; width: 30px; height: 22px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    font: inherit; font-size: 14px; line-height: 1; padding: 0; cursor: pointer;
+  }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    font: inherit; font-size: 13px; padding: 5px 12px; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .readout { margin: 10px 2px 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; min-height: 26px; }
+  .readout small { font-size: 13px; font-weight: 400; color: var(--muted); margin-right: 8px; }
+  .note { margin: 6px 4px 0; font-size: 12px; color: var(--muted); text-align: center; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Unit converter</h1>
+    <button class="clear" id="clear" type="button">Clear all</button>
+  </header>
+  <div id="cards"></div>
+  <p class="note">Type in either box. Ounces are weight ounces.</p>
+</main>
+
+<script>
+(function () {
+  var galUS = 3.785411784, galUK = 4.54609;
+  var state = { gal: 'us' };
+
+  var defs = [
+    { id: 'len',  title: 'Length',      a: { u: 'mm', n: 'Millimeters' }, b: { u: 'in', n: 'Inches' },
+      toB: function (x) { return x / 25.4; }, toA: function (x) { return x * 25.4; } },
+    { id: 'ft',   title: 'Length, feet and inches', ftin: true,
+      a: { u: 'ft', n: 'Feet' }, b: { u: 'm', n: 'Meters' }, c: { u: 'in', n: 'Inches' } },
+    { id: 'dist', title: 'Distance',    a: { u: 'km', n: 'Kilometers' },  b: { u: 'mi', n: 'Miles' },
+      toB: function (x) { return x / 1.609344; }, toA: function (x) { return x * 1.609344; } },
+    { id: 'speed', title: 'Speed',       a: { u: 'km/h', n: 'Kilometers/hour' }, b: { u: 'mph', n: 'Miles/hour' },
+      toB: function (x) { return x / 1.609344; }, toA: function (x) { return x * 1.609344; } },
+    { id: 'area', title: 'Area',        a: { u: 'km²', n: 'Square km' },   b: { u: 'ft²', n: 'Square feet' },
+      toB: function (x) { return x * 10763910.416709722; }, toA: function (x) { return x / 10763910.416709722; } },
+    { id: 'mass', title: 'Mass',        a: { u: 'kg', n: 'Kilograms' },   b: { u: 'lb', n: 'Pounds' },
+      toB: function (x) { return x * 2.2046226218; }, toA: function (x) { return x / 2.2046226218; } },
+    { id: 'small', title: 'Small mass', a: { u: 'oz', n: 'Ounces' },      b: { u: 'g', n: 'Grams' },
+      toB: function (x) { return x * 28.349523125; }, toA: function (x) { return x / 28.349523125; } },
+    { id: 'vol',  title: 'Volume',      a: { u: 'L', n: 'Liters' },       b: { u: 'gal', n: 'Gallons' }, seg: true,
+      toB: function (x) { return x / (state.gal === 'us' ? galUS : galUK); },
+      toA: function (x) { return x * (state.gal === 'us' ? galUS : galUK); } },
+    { id: 'temp', title: 'Temperature', a: { u: '°C', n: 'Celsius' },    b: { u: '°F', n: 'Fahrenheit' }, sign: true,
+      toB: function (x) { return x * 9 / 5 + 32; }, toA: function (x) { return (x - 32) * 5 / 9; } }
+  ];
+
+  function parse(s) {
+    if (s == null) return NaN;
+    s = String(s).replace(',', '.').trim();
+    if (s === '' || s === '-' || s === '.' || s === '-.') return NaN;
+    return Number(s);
+  }
+
+  function fmt(v) {
+    if (!isFinite(v)) return '';
+    if (Math.abs(v) < 1e-12) return '0';
+    return String(parseFloat(v.toPrecision(7)));
+  }
+
+  var root = document.getElementById('cards');
+  var rows = {};
+
+  function makeField(d, side) {
+    var cfg = d[side];
+    var wrap = document.createElement('div');
+    wrap.className = 'field';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = d.sign ? 'text' : 'decimal';
+    input.autocomplete = 'off';
+    input.setAttribute('autocorrect', 'off');
+    input.spellcheck = false;
+    input.id = d.id + '-' + side;
+    input.placeholder = '0';
+    var label = document.createElement('label');
+    label.htmlFor = input.id;
+    label.textContent = cfg.n;
+    var unit = document.createElement('span');
+    unit.className = 'unit';
+    unit.textContent = cfg.u;
+    wrap.appendChild(input);
+    wrap.appendChild(label);
+    wrap.appendChild(unit);
+    if (d.sign) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sign';
+      btn.textContent = '+/−';
+      btn.setAttribute('aria-label', 'Toggle negative sign for ' + cfg.n);
+      btn.addEventListener('click', function () {
+        var v = input.value.trim();
+        input.value = v.charAt(0) === '-' ? v.slice(1) : '-' + v;
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+      });
+      wrap.appendChild(btn);
+    }
+    return { wrap: wrap, input: input };
+  }
+
+  var IN_PER_M = 1 / 0.0254;
+
+  function fracText(totalIn) {
+    var neg = totalIn < 0, t16 = Math.round(Math.abs(totalIn) * 16);
+    var ft = Math.floor(t16 / 192), rem = t16 - ft * 192;
+    var whole = Math.floor(rem / 16), n = rem % 16, den = 16;
+    while (n && n % 2 === 0) { n /= 2; den /= 2; }
+    var parts = [];
+    if (ft) parts.push(ft + ' ft');
+    var inch = '';
+    if (whole) inch += whole;
+    if (n) inch += (inch ? ' ' : '') + n + '/' + den;
+    if (inch) parts.push(inch + ' in');
+    if (!parts.length) parts.push('0 in');
+    return (neg && t16 ? '-' : '') + parts.join(' ');
+  }
+
+  function buildFtIn(d, card) {
+    var pair = document.createElement('div');
+    pair.className = 'pair';
+    var F = makeField(d, 'a'), I = makeField(d, 'c'), M = makeField(d, 'b');
+    M.wrap.style.gridColumn = '1 / -1';
+    pair.appendChild(F.wrap); pair.appendChild(I.wrap); pair.appendChild(M.wrap);
+    var out = document.createElement('div');
+    out.className = 'readout';
+    out.setAttribute('aria-live', 'polite');
+    card.appendChild(pair); card.appendChild(out);
+
+    function show(totalIn) {
+      out.innerHTML = '';
+      if (totalIn == null) return;
+      var sm = document.createElement('small'); sm.textContent = 'Nearest 1/16 in';
+      out.appendChild(sm); out.appendChild(document.createTextNode(fracText(totalIn)));
+    }
+    function fromFtIn() {
+      var f = parse(F.input.value), i = parse(I.input.value);
+      if (isNaN(f) && isNaN(i)) { M.input.value = ''; show(null); return; }
+      var total = (isNaN(f) ? 0 : f) * 12 + (isNaN(i) ? 0 : i);
+      M.input.value = fmt(total / IN_PER_M);
+      show(total);
+    }
+    F.input.addEventListener('input', fromFtIn);
+    I.input.addEventListener('input', fromFtIn);
+    M.input.addEventListener('input', function () {
+      var m = parse(M.input.value);
+      if (isNaN(m)) { F.input.value = ''; I.input.value = ''; show(null); return; }
+      var total = m * IN_PER_M, neg = total < 0, t = Math.abs(total);
+      var ft = Math.floor(t / 12), inch = Math.round((t - ft * 12) * 100) / 100;
+      if (inch >= 12) { ft += 1; inch = 0; }
+      F.input.value = (neg && (ft || inch) ? '-' : '') + ft;
+      I.input.value = fmt(inch);
+      show(total);
+    });
+    rows[d.id] = { a: F, b: M, extra: function () { I.input.value = ''; out.innerHTML = ''; } };
+  }
+
+  defs.forEach(function (d) {
+    var card = document.createElement('section');
+    card.className = 'card';
+    var head = document.createElement('div');
+    head.className = 'card-head';
+    var t = document.createElement('span');
+    t.className = 'card-title';
+    t.textContent = d.title;
+    head.appendChild(t);
+
+    if (d.seg) {
+      var seg = document.createElement('div');
+      seg.className = 'seg';
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', 'Gallon type');
+      ['us', 'uk'].forEach(function (k) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = k.toUpperCase() + ' gal';
+        b.setAttribute('aria-pressed', k === state.gal ? 'true' : 'false');
+        b.addEventListener('click', function () {
+          state.gal = k;
+          Array.prototype.forEach.call(seg.children, function (c, i) {
+            c.setAttribute('aria-pressed', ['us', 'uk'][i] === k ? 'true' : 'false');
+          });
+          var r = rows[d.id];
+          var src = r.last === 'b' ? r.b.input : r.a.input;
+          src.dispatchEvent(new Event('input'));
+        });
+        seg.appendChild(b);
+      });
+      head.appendChild(seg);
+    }
+    card.appendChild(head);
+
+    if (d.ftin) { buildFtIn(d, card); root.appendChild(card); return; }
+
+    var pair = document.createElement('div');
+    pair.className = 'pair';
+    var A = makeField(d, 'a'), B = makeField(d, 'b');
+    pair.appendChild(A.wrap);
+    pair.appendChild(B.wrap);
+    card.appendChild(pair);
+    root.appendChild(card);
+
+    var r = rows[d.id] = { a: A, b: B, last: 'a' };
+
+    A.input.addEventListener('input', function () {
+      r.last = 'a';
+      var x = parse(A.input.value);
+      B.input.value = isNaN(x) ? '' : fmt(d.toB(x));
+    });
+    B.input.addEventListener('input', function () {
+      r.last = 'b';
+      var x = parse(B.input.value);
+      A.input.value = isNaN(x) ? '' : fmt(d.toA(x));
+    });
+  });
+
+  document.getElementById('clear').addEventListener('click', function () {
+    Object.keys(rows).forEach(function (k) { rows[k].a.input.value = ''; rows[k].b.input.value = ''; if (rows[k].extra) rows[k].extra(); });
+  });
+})();
+</script>
+</body>
+</html>
