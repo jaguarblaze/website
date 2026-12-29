@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Band Settings v5</title>
+<style>
+ :root{color-scheme:light dark;--line:#8886;--accent:#2563eb}
+ *{box-sizing:border-box}
+ body{font:16px system-ui,sans-serif;margin:0 auto;max-width:640px;padding:12px 12px 40px}
+ h1{font-size:22px;margin:4px 0 10px} h2{font-size:18px;margin:0 0 10px}
+ section{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+ button,input,select{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);padding:8px 12px}
+ button{background:var(--accent);color:#fff;border-color:transparent;margin:4px 4px 4px 0}
+ button.alt{background:none;color:inherit;border-color:var(--line)} button.bad{background:#b91c1c}
+ label.f{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0}
+ label.f input,label.f select{width:52%} label.c{display:flex;align-items:center;gap:10px;min-height:40px}
+ input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0}
+ .days{display:flex;gap:4px;margin:8px 0} .days label{flex:1;text-align:center;font-size:13px}
+ .days input{display:block;margin:4px auto}
+ .note{font-size:14px;opacity:.75;margin:6px 0} #status{font-weight:600;min-height:1.4em;margin:8px 0}
+ .rem{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line)}
+ #top{position:sticky;top:0;background:Canvas;padding:4px 0;z-index:1}
+ #hex{width:100%;font-family:monospace}
+ pre{background:#111;color:#9f9;padding:10px;white-space:pre-wrap;word-break:break-all;font-size:12px;min-height:80px;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>Band Settings v5</h1>
+<div id="top"><button id="connect">Connect</button><button id="load" class="alt">Load from band</button>
+<div id="status" role="status">Not connected</div></div>
+
+<section><h2>Band</h2>
+<div id="info">Battery: –</div><div id="today">Today: –</div>
+<button id="settime">Set time from phone</button><button id="refresh" class="alt">Refresh</button></section>
+
+<section><h2>Clock display</h2>
+<label class="f">Clock <select id="h12"><option value="1">12-hour</option><option value="0">24-hour</option></select></label>
+<label class="f">Distance <select id="miles"><option value="1">Miles</option><option value="0">Kilometers</option></select></label>
+<button id="savedisp">Save display</button></section>
+
+<section><h2>Daily goals</h2>
+<label class="f">Steps <input id="gsteps" type="number" inputmode="numeric" value="8000"></label><button data-goal="steps">Save steps</button>
+<label class="f">Calories <input id="gcal" type="number" inputmode="numeric" value="400"></label><button data-goal="cal">Save calories</button>
+<label class="f">Distance (miles) <input id="gdis" type="number" inputmode="decimal" step="0.1" value="4"></label><button data-goal="dis">Save distance</button>
+<p class="note">Goals can be set but not read back here.</p></section>
+
+<section><h2>Reminders</h2>
+<div id="rems" class="note">Tap Load from band to list them.</div>
+<label class="f">Type <select id="rtype"><option value="4">Wake up</option><option value="1">Medicine</option><option value="2">Activity</option><option value="0">Eat</option><option value="3">Sleep</option><option value="255">Custom</option></select></label>
+<label class="f">Time <input id="rtime" type="time" value="07:00"></label>
+<div class="days" id="days"></div>
+<button id="addrem">Add reminder</button><button id="clearrem" class="bad" data-arm="Tap again to delete all">Delete all</button></section>
+
+<section><h2>Alerts</h2><div id="alerts"></div>
+<button id="savealerts">Save alerts</button>
+<p class="note">These switch alerts on in the band. Your iPhone also has to pair with the band and share notifications, which may not work.</p></section>
+
+<section><h2>About you</h2>
+<p class="note">The band uses this for calories. It is sent to the band only and not saved on this page.</p>
+<label class="f">Sex <select id="sex"><option value="0">Male</option><option value="1">Female</option></select></label>
+<label class="f">Birth date <input id="birth" type="date"></label>
+<label class="f">Height (inches) <input id="height" type="number" inputmode="decimal"></label>
+<label class="f">Weight (lb) <input id="weight" type="number" inputmode="decimal"></label>
+<button id="saveuser">Save</button></section>
+
+<section><h2>Experimental</h2>
+<p class="note">The maker lists these for sister models, not the L28T. The band may refuse or ignore them.</p>
+<label class="c"><input type="checkbox" id="ason">Automatic sleep mode</label>
+<label class="f">Asleep at <input id="as1" type="time" value="22:30"></label><label class="f">Awake at <input id="as2" type="time" value="06:30"></label><button id="savesleep">Try auto sleep</button>
+<label class="c"><input type="checkbox" id="inon">Move reminder (every day)</label>
+<label class="f">Every (minutes) <input id="inint" type="number" value="60"></label><label class="f">From <input id="in1" type="time" value="09:00"></label><label class="f">To <input id="in2" type="time" value="17:00"></label><label class="f">If under (steps) <input id="insteps" type="number" value="100"></label><button id="saveinact">Try move reminder</button></section>
+
+<section><h2>Factory reset</h2><p class="note">Erases the band's settings and stored steps and sleep.</p>
+<button id="reset" class="bad" data-arm="Tap again to erase the band">Factory reset</button></section>
+
+<section><h2>Log</h2>
+<input id="hex" placeholder="Raw hex, e.g. 6E010F018F" autocapitalize="characters" autocorrect="off">
+<button id="send">Send raw</button><button id="copy" class="alt">Copy log</button><button id="clear" class="alt">Clear</button>
+<pre id="log"></pre></section>
+<script>
+// Command bytes come from Appscomm's own Android and iOS SDKs (github.com/AppscommOpenSource).
+const $ = id => document.getElementById(id);
+const uuid = n => `0000${n}-0000-1000-8000-00805f9b34fb`;
+const short = u => { const h = String(u).toLowerCase().replace(/^0x/,''); return h.length > 8 ? h.slice(4,8) : h.slice(-4).padStart(4,'0'); };
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const ALERTS = ['Calls','Missed calls','Texts','Email','Social','Calendar','Out-of-range warning'];
+const RTYPES = {0:'Eat',1:'Medicine',2:'Activity',3:'Sleep',4:'Wake up',255:'Custom'};
+let device, writer, waiter = null, partial = null, queue = Promise.resolve();
+
+const b2 = n => [n & 255, (n >> 8) & 255], b4 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+const rd4 = (a,i) => (a[i] | a[i+1]<<8 | a[i+2]<<16 | a[i+3]<<24) >>> 0;
+const p2 = n => String(n).padStart(2,'0');
+const hex = a => [...a].map(b => b.toString(16).padStart(2,'0')).join(' ').toUpperCase();
+const frame = (cmd, ...data) => Uint8Array.from([0x6E, 1, cmd, ...data, 0x8F]);
+const errText = e => (e && (e.message || (typeof e === 'string' && e))) || 'unknown error';
+function log(s){ $('log').textContent += new Date().toTimeString().slice(0,8)+'  '+s+'\n'; }
+function status(s){ $('status').textContent = s; }
+function num(id, name, lo, hi){
+  const raw = $(id).value, v = Number(raw);
+  if(raw === '' || !Number.isFinite(v) || v < lo || v > hi) throw new Error(`${name} must be ${lo} to ${hi}`);
+  return v;
+}
+function hm(id){ const m = /^(\d\d):(\d\d)/.exec($(id).value); if(!m) throw new Error('Pick a time'); return [+m[1], +m[2]]; }
+
+const C = {
+  battery: () => frame(0x0F,1), id: () => frame(0x04,1), totals: () => frame(0x1B,1),
+  time: d => frame(0x15, ...b2(d.getFullYear()), d.getMonth()+1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()),
+  readDisplay: () => frame(0x34,0xFF),
+  display: o => frame(0x34, (o.h12?1:0) | (o.miles?2:0)), // this band refuses the date and battery bits
+  steps: n => frame(0x0D, ...b4(n)), cal: n => frame(0xA2, 1, ...b4(n)), dis: m => frame(0xA2, 2, ...b4(m)),
+  readRems: () => frame(0x20,1), addRem: (t,h,m,days) => frame(0x40,t,h,m,days), delRem: (h,m) => frame(0x09,h,m), clearRems: () => frame(0x21,1),
+  readAlerts: () => frame(0xB4,0xFF,0,0,0), alerts: mask => frame(0xB4,mask,0,0,0),
+  readUser: () => frame(0x14,1),
+  user: (sex,y,mo,d,cm,w) => frame(0x0C, sex, ...b2(y), mo, d, cm, ...b2(w)), // 0x0C keeps stored data; 0x12 would wipe it
+  autoSleep: (on,a,b) => frame(0x36, ...(on ? [...a,...b] : [0,0,0,0])),
+  inact: (on,every,a,b,steps) => frame(0x43, 1, (on?128:0)|127, every, ...a, ...b, ...b2(steps)),
+  reset: () => frame(0x11,1)
+};
+
+const isAck = a => a.length === 6 && a[0] === 0x6E && a[2] === 1;
+function onPacket(a){
+  log('RX  '+hex(a)+(isAck(a) ? `  (command ${p2(a[3].toString(16))}: ${a[4]===0?'OK':'refused, code '+a[4]})` : ''));
+  if(partial){ a = Uint8Array.from([...partial, ...a]); partial = null; }
+  if(a[a.length-1] !== 0x8F && a.length % 20 === 0){ partial = a; return; }
+  if(waiter) waiter.got(a);
+}
+async function rawWrite(bytes){
+  if(!writer || !device.gatt.connected) throw new Error('Tap Connect first');
+  for(let i = 0; i < bytes.length; i += 20){
+    const part = bytes.slice(i,i+20);
+    log('TX  '+hex(part));
+    if(writer.writeValueWithResponse) await writer.writeValueWithResponse(part); else await writer.writeValue(part);
+  }
+}
+// One command at a time. Resolves with every reply frame; done(frames) says when the answer is complete.
+function ask(bytes, done = () => true, ms = 3000){
+  const job = queue.then(() => new Promise((ok, fail) => {
+    const frames = []; partial = null;
+    const end = (fn, v) => { clearTimeout(t); waiter = null; fn(v); };
+    const t = setTimeout(() => end(fail, new Error('No reply from the band')), ms);
+    waiter = { got: a => { frames.push(a); if(isAck(a) || done(frames)) end(ok, frames); }, fail: e => end(fail, e) };
+    rawWrite(bytes).catch(e => waiter && waiter.fail(e));
+  }));
+  queue = job.catch(() => {});
+  return job;
+}
+async function save(bytes, what){
+  const f = await ask(bytes, fs => isAck(fs[fs.length-1])), a = f[f.length-1];
+  if(a[4] !== 0) throw new Error(`Band refused: ${what} (code ${a[4]})`);
+  status(what+' saved');
+}
+const run = fn => async () => { try{ await fn(); }catch(e){ const m = errText(e); status(m); log('ERROR '+m); } };
+
+async function readBand(){
+  let f = (await ask(C.battery()))[0];
+  if(f.length === 5) $('info').textContent = 'Battery: '+f[3]+'%';
+  f = (await ask(C.totals()))[0];
+  if(f.length === 20) $('today').textContent = `Today: ${rd4(f,11).toLocaleString()} steps, calorie count ${rd4(f,7).toLocaleString()}`;
+}
+async function readRems(){
+  const f = (await ask(C.readRems(), () => false)).filter(a => a.length === 8), box = $('rems');
+  box.textContent = f.length ? '' : 'No reminders on the band.';
+  for(const a of f){
+    const row = document.createElement('div'), t = document.createElement('span'), del = document.createElement('button');
+    const days = a[6] === 127 ? 'every day' : DAYS.filter((_,i) => a[6] >> i & 1).join(' ') || 'no days';
+    row.className = 'rem'; t.textContent = `${p2(a[4])}:${p2(a[5])} ${RTYPES[a[3]] || 'Type '+a[3]}, ${days}`;
+    del.className = 'alt'; del.textContent = 'Delete';
+    del.onclick = run(async () => { await save(C.delRem(a[4],a[5]), 'Reminder change'); await readRems(); });
+    row.append(t, del); box.append(row);
+  }
+}
+async function readDisplay(){
+  const f = (await ask(C.readDisplay()))[0]; if(f.length !== 5) throw new Error('Unexpected reply');
+  const v = f[3]; $('h12').value = v & 1; $('miles').value = v >> 1 & 1;
+}
+async function readAlerts(){
+  const f = (await ask(C.readAlerts()))[0]; if(isAck(f) || f.length < 5) throw new Error('Unexpected reply');
+  ALERTS.forEach((_,i) => $('al'+i).checked = !!(f[3] >> i & 1));
+}
+async function readUser(){
+  const f = (await ask(C.readUser()))[0]; if(f.length !== 12) throw new Error('Unexpected reply');
+  $('sex').value = f[3] ? 1 : 0; $('birth').value = `${f[4] | f[5]<<8}-${p2(f[6])}-${p2(f[7])}`;
+  $('height').value = Math.round(f[8]/2.54*10)/10; $('weight').value = Math.round((f[9] | f[10]<<8)/100*2.20462);
+}
+async function loadAll(){
+  const bad = [];
+  for(const [n,fn] of [['battery and steps',readBand],['display',readDisplay],['reminders',readRems],['alerts',readAlerts],['about you',readUser]]){
+    if(!writer) throw new Error('Tap Connect first');
+    status('Reading '+n+'…');
+    try{ await fn(); }catch(e){ bad.push(n); log('Could not read '+n+': '+errText(e)); }
+  }
+  status(bad.length ? 'Could not read: '+bad.join(', ') : 'Loaded from band');
+}
+
+$('days').innerHTML = DAYS.map((d,i) => `<label>${d}<input type="checkbox" id="day${i}" checked></label>`).join('');
+$('alerts').innerHTML = ALERTS.map((d,i) => `<label class="c"><input type="checkbox" id="al${i}">${d}</label>`).join('');
+
+$('connect').onclick = run(async () => {
+  if(!navigator.bluetooth) throw new Error('No Bluetooth here. On iPhone, open this page in Bluefy.');
+  writer = null; status('Connecting…');
+  device = await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:[uuid('6006')]});
+  device.addEventListener('gattserverdisconnected', () => { writer = null; if(waiter) waiter.fail(new Error('Disconnected')); status('Disconnected'); log('Disconnected'); });
+  const svc = await (await device.gatt.connect()).getPrimaryService(uuid('6006'));
+  let w = null;
+  for(const c of await svc.getCharacteristics()){
+    if(c.properties.notify || c.properties.indicate){
+      c.addEventListener('characteristicvaluechanged', e => { const v = e.target.value; onPacket(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
+      await c.startNotifications();
+    }
+    if(short(c.uuid) === '8001') w = c;
+  }
+  if(!w) throw new Error('Write channel 8001 not found');
+  writer = w; log('Connected to '+(device.name||'unnamed')); status('Connected: '+(device.name||'unnamed'));
+});
+$('load').onclick = run(loadAll);
+$('refresh').onclick = run(async () => { await readBand(); status('Updated'); });
+$('settime').onclick = run(() => save(C.time(new Date()), 'Time'));
+$('savedisp').onclick = run(() => save(C.display({h12:+$('h12').value, miles:+$('miles').value}), 'Display'));
+document.querySelectorAll('[data-goal]').forEach(b => b.onclick = run(() => {
+  const g = b.dataset.goal;
+  if(g === 'steps') return save(C.steps(Math.round(num('gsteps','Steps',100,100000))), 'Step goal');
+  if(g === 'cal') return save(C.cal(Math.round(num('gcal','Calories',10,20000))), 'Calorie goal');
+  return save(C.dis(Math.round(num('gdis','Distance',0.1,100)*1609.344)), 'Distance goal');
+}));
+$('addrem').onclick = run(async () => {
+  const [h,m] = hm('rtime'); let days = 0; DAYS.forEach((_,i) => { if($('day'+i).checked) days |= 1 << i; });
+  if(!days) throw new Error('Pick at least one day');
+  await save(C.addRem(+$('rtype').value,h,m,days), 'Reminder'); await readRems();
+});
+$('savealerts').onclick = run(() => { let k = 0; ALERTS.forEach((_,i) => { if($('al'+i).checked) k |= 1 << i; }); return save(C.alerts(k), 'Alerts'); });
+$('saveuser').onclick = run(() => {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec($('birth').value); if(!m) throw new Error('Pick a birth date');
+  return save(C.user(+$('sex').value, +m[1], +m[2], +m[3], Math.round(num('height','Height',36,96)*2.54), Math.round(num('weight','Weight',50,600)/2.20462*100)), 'About you');
+});
+$('savesleep').onclick = run(() => save(C.autoSleep($('ason').checked, hm('as1'), hm('as2')), 'Auto sleep'));
+$('saveinact').onclick = run(() => save(C.inact($('inon').checked, Math.round(num('inint','Minutes',5,240)), hm('in1'), hm('in2'), Math.round(num('insteps','Steps',1,10000))), 'Move reminder'));
+// Destructive buttons need a second tap within 4 seconds
+function armed(id, fn){
+  const b = $(id), label = b.textContent; let t = null;
+  const off = () => { clearTimeout(t); t = null; b.textContent = label; };
+  b.onclick = () => { if(t){ off(); return run(fn)(); } b.textContent = b.dataset.arm; t = setTimeout(off, 4000); };
+}
+armed('clearrem', async () => { await save(C.clearRems(), 'Reminder change'); await readRems(); });
+armed('reset', async () => { await rawWrite(C.reset()); status('Reset sent. Reconnect, then set the time.'); });
+$('send').onclick = run(async () => {
+  const c = $('hex').value.replace(/0x|[\s:,-]/gi,'');
+  if(!c || c.length % 2 || /[^0-9a-f]/i.test(c)) throw new Error('Not valid hex');
+  await rawWrite(Uint8Array.from(c.match(/../g), x => parseInt(x,16)));
+});
+$('copy').onclick = run(async () => { await navigator.clipboard.writeText($('log').textContent); status('Log copied'); });
+$('clear').onclick = () => { $('log').textContent = ''; };
+</script>
+</body>
+</html>
