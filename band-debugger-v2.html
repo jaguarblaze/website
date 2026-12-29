@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Band Debugger v2</title>
+<style>
+ body{font:16px system-ui,sans-serif;margin:0 auto;max-width:640px;padding:12px}
+ button,input{font:inherit;padding:10px;margin:4px 0}
+ input{width:100%;box-sizing:border-box;font-family:monospace}
+ pre{background:#111;color:#9f9;padding:10px;white-space:pre-wrap;word-break:break-all;min-height:200px;font-size:13px}
+</style>
+</head>
+<body>
+<h2>Band Debugger v2</h2>
+<button id="connect">Connect</button> <span id="state">Not connected</span>
+<div>
+ <button data-q="01 0F 01">Battery</button>
+ <button data-q="01 04 01">Band ID</button>
+ <button data-q="01 1B 01">Today's totals</button>
+ <button id="settime">Set time from phone</button>
+</div>
+<input id="hex" placeholder="Raw hex, e.g. 6E010F018F" autocapitalize="characters" autocorrect="off">
+<button id="send">Send raw</button> <button id="copy">Copy log</button> <button id="clear">Clear</button>
+<pre id="log"></pre>
+<script>
+const $ = id => document.getElementById(id);
+const uuid = n => `0000${n}-0000-1000-8000-00805f9b34fb`;
+let device, writer;
+
+const hex = a => [...a].map(b => b.toString(16).padStart(2,'0')).join(' ').toUpperCase();
+function log(s){ $('log').textContent += new Date().toTimeString().slice(0,8)+'  '+s+'\n'; }
+function parseHex(s){
+  const c = s.replace(/0x|[\s:,-]/gi,'');
+  if(!c || c.length%2 || /[^0-9a-f]/i.test(c)) throw new Error('Not valid hex');
+  return Uint8Array.from(c.match(/../g), x => parseInt(x,16));
+}
+// Format from Appscomm's own SDK: 6E 01 15, year low byte first, month, day, hour, minute, second, 8F
+function timeFrame(d){
+  const y = d.getFullYear();
+  return Uint8Array.from([0x6E,0x01,0x15, y&255, y>>8, d.getMonth()+1, d.getDate(),
+    d.getHours(), d.getMinutes(), d.getSeconds(), 0x8F]);
+}
+function explain(a){
+  if(a[0]!==0x6E || a[a.length-1]!==0x8F) return '';
+  if(a.length===5 && a[2]===0) return '  (battery: '+a[3]+')';
+  if(a.length===6 && a[2]===1) return '  (command '+a[3].toString(16).padStart(2,'0')+': '+(a[4]===0?'OK':'result code '+a[4])+')';
+  return '';
+}
+async function send(bytes){
+  if(!writer || !device.gatt.connected) return log('Connect first');
+  for(let i=0;i<bytes.length;i+=20){
+    const part = bytes.slice(i,i+20);
+    log('TX  '+hex(part));
+    if(writer.writeValueWithResponse) await writer.writeValueWithResponse(part);
+    else await writer.writeValue(part);
+  }
+}
+const run = fn => async () => { try{ await fn(); }catch(e){ log('ERROR '+e.message); } };
+
+$('connect').onclick = run(async () => {
+  if(!navigator.bluetooth) return log('No Web Bluetooth here. On iPhone, open this page in Bluefy.');
+  device = await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:[uuid('6006')]});
+  device.addEventListener('gattserverdisconnected', () => { writer=null; $('state').textContent='Disconnected'; log('Disconnected'); });
+  const server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(uuid('6006'));
+  for(const c of await svc.getCharacteristics()){
+    const p = c.properties;
+    log('Found '+c.uuid.slice(4,8)+' ['+['read','write','writeWithoutResponse','notify','indicate'].filter(k=>p[k]).join(', ')+']');
+    if(p.notify || p.indicate){
+      c.addEventListener('characteristicvaluechanged', e => {
+        const v = e.target.value;
+        const a = new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
+        log('RX '+c.uuid.slice(4,8)+'  '+hex(a)+explain(a));
+      });
+      await c.startNotifications();
+      log('Listening on '+c.uuid.slice(4,8));
+    }
+    if(c.uuid === uuid('8001')) writer = c;
+  }
+  $('state').textContent = 'Connected: '+(device.name||'unnamed');
+});
+document.querySelectorAll('[data-q]').forEach(b => b.onclick = run(() => {
+  log('> '+b.textContent);
+  return send(parseHex('6E'+b.dataset.q+'8F'));
+}));
+$('settime').onclick = run(() => { log('> Set time'); return send(timeFrame(new Date())); });
+$('send').onclick = run(() => send(parseHex($('hex').value)));
+$('copy').onclick = run(async () => { await navigator.clipboard.writeText($('log').textContent); log('Log copied'); });
+$('clear').onclick = () => $('log').textContent = '';
+</script>
+</body>
+</html>
